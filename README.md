@@ -71,11 +71,17 @@ Identity groups go to `bake`, stream groups to `forward` (`subject.forward(q, st
 | `viz` | Bodies, skeletons and forces in BetterRobot's browser viewer. |
 | `studio` | HumanStudio, a browser app to pose, shape, paint body parts and place contact frames. |
 
-## Documentation
+## Documentation and related projects
 
 - The documentation starts at [docs/index.md](docs/index.md); `uv run mkdocs serve` serves it as a site.
 - [examples/](examples/) holds four programs: shape and pose sliders on SMPL, partial SMPL-X, a reaching IK solve
   and MHR. Each takes `--check` to build its scene and exit.
+- [BetterVideoReconstruction](https://github.com/rihat99/BetterVideoReconstruction) fits SMPL-X bodies to video with
+  BetterHuman and BetterRobot and reconstructs their contacts and forces. [PACT](https://github.com/rihat99/PACT), a
+  model that estimates human pose, contacts and contact forces from video, trains on those reconstructions and takes
+  its SMPL-X body and part masses from BetterHuman. Earlier in PACT's tool chain,
+  [BetterParsing](https://github.com/rihat99/BetterParsing) finds the videos and cuts them into clips, and
+  [BetterContactAnnotator](https://github.com/rihat99/BetterContactAnnotator) labels contacts by hand.
 
 ## Licence
 
