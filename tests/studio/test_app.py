@@ -621,7 +621,7 @@ def test_build_bodies_reports_the_baked_part_masses_of_mhr_and_soma(studio: Huma
     """The same on MHR and SOMA. SOMA's neutral configuration is not its rest pose, and Build bodies integrated the
     rest mesh, which the bake does not: a part came out 1.66 kg (13 %) light."""
     for spec in (
-        bh.families.mhr(weight_path("MHR", "converted/mhr_lod1.npz")),
+        bh.families.mhr(weight_path("MHR/converted", "mhr_lod1.npz")),
         bh.families.soma(weight_path("SOMA", "soma_mid.npz")),
     ):
         _assert_build_bodies_reports_the_baked_part_masses(studio, bh.HumanModel.from_spec(spec))
