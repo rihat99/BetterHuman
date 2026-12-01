@@ -13,7 +13,9 @@ face strip: graph breaks, recompiles and host syncs equal the licensed archives'
 ``fk_streams/smplx/B{1,64}`` (the same with the expression stream), ``joint_poses/smplx/B{1,64}``
 (``identity.forward(q).joint_poses``), ``contact_frame_poses/smplx/B{1,64}``
 (``identity.forward(q).contact_frame_poses(CONTACT_FRAMES)``, the identity's placements cached by the warm-up call),
-``to_classic/smplx/B{1,64}`` (``better_human.to_classic(identity, q)``), ``bake_forward/smpl/B{1,64}``
+``to_classic/smplx/B{1,64}`` (``better_human.to_classic(identity, q)``), ``to_classic_pca/smplx/B{1,64}`` (the same
+of the archive loaded with ``num_pca_comps=6``, at the pose ``from_classic`` gives for zero hand coefficients: the hand
+PCA's pseudo-inverse and span check), ``bake_forward/smpl/B{1,64}``
 (``body.bake(betas=betas).forward(q).vertices``, one identity per pose, ``density=None``) and
 ``bake_forward_dempster/smpl/B{1,64}`` (the same with the default ``density="Dempster"``: 24 part inertias per bake), in
 the neutral pose with seeded identity coefficients. Each has four counters, deterministic for one torch version and
@@ -144,12 +146,25 @@ def counter_cases(device: torch.device) -> list[Case]:
     def to_classic(q: torch.Tensor) -> Any:
         return bh.to_classic(identity, q)
 
+    pca = bh.HumanModel.from_spec(
+        bh.families.smplx(ARCHIVES / "smplx_random.npz", num_pca_comps=6, device=device), density=None
+    )
+    hands = torch.zeros(64, 6, device=device)  # the hand mean; the neutral pose lies outside the PCA span
+    classic = bh.families.SMPLXClassic(
+        **identity_coefficients(pca.spec, device), left_hand_pose=hands, right_hand_pose=hands
+    )
+    pca_identity, pca_pool, _ = bh.from_classic(pca, classic)
+
+    def to_classic_pca(q: torch.Tensor) -> Any:
+        return bh.to_classic(pca_identity, q)
+
     rows = {
         "fk_vertices": (fk_vertices, (pool,)),
         "fk_streams": (fk_streams, (pool, expression_pool)),
         "joint_poses": (joint_poses, (pool,)),
         "contact_frame_poses": (contact_frame_poses, (pool,)),
         "to_classic": (to_classic, (pool,)),
+        "to_classic_pca": (to_classic_pca, (pca_pool,)),
     }
     cases = [
         counter_case(f"{name}/smplx/B{batch}", fn, pools, batch)
