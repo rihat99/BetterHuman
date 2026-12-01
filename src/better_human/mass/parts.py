@@ -107,11 +107,8 @@ def part_inertias(
 
     # inertia_of_mesh's integrals in world axes, each part about the mean of its points; the part frames rotate the
     # P results after, not the N points before.
-    # Sums into the parts are products with one-hot tables: index_add's CPU kernel adds one index at a time on one
-    # thread, and on CUDA the scatter_add of 64 MHR bodies into 19 parts took 7 of the bake's 14 ms of kernel time.
-    parts = torch.arange(topology.num_parts, device=points.device)
-    point_in_part = (point_parts[:, None] == parts).to(dtype=points.dtype)  # (N, P)
-    origins = (points.mT @ point_in_part).mT / point_counts[:, None].to(dtype=points.dtype)
+    origins = _sum_into_parts(points.mT, point_parts, topology.num_parts).mT
+    origins = origins / point_counts[:, None].to(dtype=points.dtype)
     centered = points - origins.index_select(-2, point_parts)
     # On CPU the batch runs in chunks of about 2**17 face rows per thread, so each thread's face terms stay in its
     # cache: on one thread the faces of 64 SMPL bodies took 2.8 times as long in one piece as in chunks of eight, and on
@@ -120,8 +117,7 @@ def part_inertias(
     flat = centered.reshape(-1, *centered.shape[-2:])
     rows = 2**17 * torch.get_num_threads()
     chunks = flat.split(max(1, rows // faces.shape[0])) if flat.device.type == "cpu" else (flat,)
-    face_in_part = (face_parts[:, None] == parts).to(dtype=points.dtype)  # (F, P)
-    moments = torch.cat([_face_moments(chunk, faces, face_in_part) for chunk in chunks])
+    moments = torch.cat([_face_moments(chunk, faces, face_parts, topology.num_parts) for chunk in chunks])
     moments = moments.reshape(*batch, topology.num_parts, 13)
     signed_volume, signed_first, signed_second = (
         moments[..., 0] / 6.0,
@@ -148,12 +144,13 @@ def part_inertias(
     )
 
 
-def _face_moments(centered: torch.Tensor, faces: torch.Tensor, face_in_part: torch.Tensor) -> torch.Tensor:
+def _face_moments(
+    centered: torch.Tensor, faces: torch.Tensor, face_parts: torch.Tensor, num_parts: int
+) -> torch.Tensor:
     """``(B, P, 13)``: per part, the sum over its faces of ``v6 * [1, s, (s s^T + a a^T + b b^T + c c^T).flatten()]``.
 
     ``a, b, c`` are the corners of a face of ``faces (F, 3)`` in ``centered (B, N, 3)``, ``s = a + b + c``, ``v6`` is six
-    times the signed volume of the tetrahedron ``(0, a, b, c)`` and ``face_in_part (F, P)`` is 1 where face ``f`` is in
-    part ``p``, else 0.
+    times the signed volume of the tetrahedron ``(0, a, b, c)`` and ``face_parts (F,)`` gives each face's part.
     """
     # Coordinates before faces, so every elementwise operation runs along the F contiguous faces; a batched 3x4 matmul
     # for the second moments took 3.6 times as long on CUDA (64 MHR bodies) and 1.2 times as long on one CPU thread (64
@@ -169,7 +166,20 @@ def _face_moments(centered: torch.Tensor, faces: torch.Tensor, face_in_part: tor
     terms = torch.cat((face_sum.unsqueeze(-2), corners), dim=-2)  # (B, 3, 4, F)
     second = (terms.unsqueeze(-3) * terms.unsqueeze(-4)).sum(dim=-2).flatten(-3, -2)
     weighted = torch.cat((volume6, volume6 * face_sum, volume6 * second), dim=-2)  # (B, 13, F)
-    return (weighted @ face_in_part).mT
+    return _sum_into_parts(weighted, face_parts, num_parts).mT
+
+
+def _sum_into_parts(values: torch.Tensor, parts: torch.Tensor, num_parts: int) -> torch.Tensor:
+    """``(..., K, P)``: the ``M`` columns of ``values (..., K, M)`` summed into their parts ``parts (M,)``.
+
+    A scatter_add on CPU, where it costs a pass over ``values`` (index_add adds one index at a time on one thread); a
+    product with a one-hot ``(M, P)`` table on CUDA, where the atomic adds of a scatter_add into few parts took 7 of the
+    14 ms of kernel time of a bake of 64 MHR bodies, and the table costs little. Both add in a fixed order.
+    """
+    if values.device.type == "cpu":
+        sums = values.new_zeros((*values.shape[:-1], num_parts))
+        return sums.scatter_add(-1, parts.expand(values.shape), values)
+    return values @ (parts[:, None] == torch.arange(num_parts, device=values.device)).to(dtype=values.dtype)
 
 
 def _to_part_frame(part_poses: torch.Tensor, points: torch.Tensor) -> torch.Tensor:
