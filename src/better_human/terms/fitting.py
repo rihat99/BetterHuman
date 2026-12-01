@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 
 import torch
-from better_robot.exceptions import ShapeError, UnknownNameError
+from better_robot.exceptions import ArgumentError, ShapeError, UnknownNameError
 from better_robot.kinematics import difference
 from better_robot.optim import TermFn
 
@@ -73,8 +73,11 @@ def reprojection(
     ``target (..., M, 2)`` holds the pixels; ``camera (..., 3, 4)`` is the world-to-pixel projection ``K [R | t]``,
     whose batch axes align with the *leading* batch axes of the points (a per-sequence ``camera (B, 3, 4)`` applies
     to ``(B, T, M, 3)``); ``confidence (..., M)`` scales rows. Residual ``(..., M * 2)``. Without ``vertex_ids`` or
-    ``joints``, a family without landmarks raises :class:`~better_robot.exceptions.ArgumentError` on evaluation.
+    ``joints``, a family without landmarks raises :class:`~better_robot.exceptions.ArgumentError` on evaluation;
+    ``vertex_ids`` with ``joints=True`` raises it here.
     """
+    if vertex_ids is not None and joints:
+        raise ArgumentError("reprojection: pass vertex_ids or joints=True, not both")
     ids = None if vertex_ids is None else torch.as_tensor(vertex_ids, dtype=torch.long)
 
     def positions(human: HumanState) -> torch.Tensor:
