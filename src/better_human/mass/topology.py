@@ -205,6 +205,58 @@ class PartTopology:
             meshes.append((part, faces.to(device=vertices.device)))
         return tuple(meshes)
 
+    def _flat_tables(self) -> tuple[torch.Tensor, ...]:
+        """The index tables of all parts at once, for one integration over every part (``part_inertias``).
+
+        The points of all parts stand in three blocks, part after part in each: the mesh vertices ``mesh_ids (Nm,)``,
+        the cap joints ``cap_ids (Nk,)`` and the centroids, centroid ``c`` the mean of the ``centroid_sizes[c]``
+        vertices ``centroid_ids (M,)`` whose ``centroid_slots (M,)`` entry is ``c``. ``point_parts (N,)`` and
+        ``point_counts (P,)`` give each point's part and each part's number of points; ``faces (F, 3)`` index the
+        points and ``face_parts (F,)`` gives each face's part. Returns ``(mesh_ids, cap_ids, centroid_ids,
+        centroid_slots, centroid_sizes, point_parts, point_counts, faces, face_parts)``, made by device operations
+        only: no host sync and no copy from the host.
+        """
+        device = self.faces[0].device
+        mesh_counts = [ids.shape[0] for ids in self.vertex_ids]
+        cap_counts = [ids.shape[0] for ids in self.cap_joint_ids]
+        centroid_counts = [len(sets) for sets in self.cap_centroid_ids]
+        cap_block, centroid_block = sum(mesh_counts), sum(mesh_counts) + sum(cap_counts)
+        faces: list[torch.Tensor] = []
+        mesh_start = cap_start = centroid_start = 0
+        for part, local in enumerate(self.faces):
+            mesh, caps = mesh_counts[part], cap_counts[part]
+            # Local points [0, mesh) are mesh vertices, [mesh, mesh + caps) cap joints and the rest centroids.
+            cap_shift, centroid_shift = cap_block + cap_start - mesh, centroid_block + centroid_start - mesh - caps
+            faces.append(
+                local
+                + torch.where(local < mesh, mesh_start, torch.where(local < mesh + caps, cap_shift, centroid_shift))
+            )
+            mesh_start += mesh
+            cap_start += caps
+            centroid_start += centroid_counts[part]
+        centroid_sets = [ids for sets in self.cap_centroid_ids for ids in sets]
+        centroid_slots = _labels([ids.shape[0] for ids in centroid_sets], device)
+        point_parts = torch.cat([_labels(counts, device) for counts in (mesh_counts, cap_counts, centroid_counts)])
+        return (
+            torch.cat(self.vertex_ids),
+            torch.cat(self.cap_joint_ids),
+            torch.cat([torch.empty(0, dtype=torch.long, device=device), *centroid_sets]),
+            centroid_slots,
+            centroid_slots.new_zeros(len(centroid_sets)).index_add(0, centroid_slots, torch.ones_like(centroid_slots)),
+            point_parts,
+            point_parts.new_zeros(self.num_parts).index_add(0, point_parts, torch.ones_like(point_parts)),
+            torch.cat(faces),
+            _labels([local.shape[0] for local in self.faces], device),
+        )
+
+
+def _labels(counts: Sequence[int], device: torch.device) -> torch.Tensor:
+    """``(sum(counts),)`` long: ``i`` repeated ``counts[i]`` times, made on ``device`` without a copy from the host."""
+    return torch.cat(
+        [torch.empty(0, dtype=torch.long, device=device)]
+        + [torch.full((count,), index, dtype=torch.long, device=device) for index, count in enumerate(counts)]
+    )
+
 
 def _edges(face: Sequence[int]) -> tuple[tuple[int, int], ...]:
     """The three directed edges of a triangle, in its winding."""

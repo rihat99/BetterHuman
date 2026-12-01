@@ -161,8 +161,8 @@ The spec's parts segment the mesh, and `mass.PartTopology` closes each part into
 ([Mass](../mass.md)). `density` resolves to kg/m³ per part at `from_spec`: a table name (the
 `"Dempster"` table by default) gives each part the
 density of the category its family declares, a float is uniform, `None` builds no masses. On every bake
-`mass.part_inertias` integrates each closed part with `better_robot.spatial.inertia_of_mesh`, differentiably, and the
-inertias go into `identity.model`, so BetterRobot's dynamics use the subject's mass.
+`mass.part_inertias` integrates all closed parts in one pass, with the sums of `better_robot.spatial.inertia_of_mesh`
+and differentiably, and the inertias go into `identity.model`, so BetterRobot's dynamics use the subject's mass.
 
 ## Where next
 

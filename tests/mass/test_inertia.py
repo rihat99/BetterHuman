@@ -17,6 +17,7 @@ from better_human.io import weight_path
 from better_human.io.mass_data import shipped_density_tables, shipped_segmentation
 from better_human.mass import PartTopology, part_inertias, segment_vertices
 from tests.support.marks import FLOAT32_GRADCHECK
+from tests.support.random_archives import random_weight_spec
 
 CONSERVATION_RTOL = 2e-2
 AUTHORED_VOLUME_RTOL = 1e-4
@@ -124,6 +125,40 @@ def test_authored_caps_accept_rotated_se3_part_frames() -> None:
     local = se3.act(se3.inverse(pose)[..., None, :], capped).squeeze(0)
     expected = inertia_of_mesh(local, faces, density=1000.0)
     torch.testing.assert_close(actual, expected)
+
+
+@pytest.mark.parametrize("family", ["smpl", "smplh"], ids=["joint-caps", "centroid-caps"])
+def test_all_parts_at_once_match_each_part_integrated_alone(family: str) -> None:
+    """``part_inertias`` integrates every part in one pass. The oracle is the plain path: ``inertia_of_mesh`` on each
+    part's closed mesh (``PartTopology.meshes``) in that part's frame, in float64. Random SMPL closes its authored
+    parts with joint caps, random SMPL-H its parts from part ids with centroid caps. The part frames are random
+    rotations, the densities differ per part, and two shapes share one set of frames by broadcasting."""
+    human = bh.HumanModel.from_spec(random_weight_spec(family, dtype=torch.float64), density=1000.0)
+    topology = human.part_topology
+    generator = torch.Generator().manual_seed(0)
+    betas = 0.5 * torch.randn(2, human.spec.identity_groups["betas"], generator=generator, dtype=torch.float64)
+    identity = human.bake(betas=betas)
+    vertices = identity.rest_vertices  # (2, V, 3)
+    rotations = so3.exp(0.5 * torch.randn(topology.num_parts, 3, generator=generator, dtype=torch.float64))
+    part_poses = torch.cat((identity.rest_joint_translations[0, human.spec.parts.joints, :], rotations), dim=-1)
+    density = torch.linspace(900.0, 1100.0, topology.num_parts, dtype=torch.float64)
+
+    for poses in (part_poses, part_poses[:, :3]):  # frames, and positions with world-aligned frames
+        expected = torch.stack(
+            [
+                inertia_of_mesh(
+                    part_vertices - poses[part, :3]
+                    if poses.shape[-1] == 3
+                    else se3.act(se3.inverse(poses[part]), part_vertices),
+                    faces,
+                    density=density[part],
+                )
+                for part, (part_vertices, faces) in enumerate(topology.meshes(vertices, poses[:, :3].expand(2, -1, 3)))
+            ],
+            dim=-2,
+        )
+        actual = part_inertias(vertices, poses, topology=topology, density=density)
+        torch.testing.assert_close(actual, expected, rtol=1e-12, atol=1e-14)
 
 
 @pytest.mark.licensed

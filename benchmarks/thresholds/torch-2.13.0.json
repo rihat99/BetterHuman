@@ -154,7 +154,7 @@
    "row": "bake_forward_dempster/smpl/B1",
    "batch": 1,
    "loadavg": "405.80 524.31 641.25 492/27099 1216977",
-   "ops": 3430,
+   "ops": 754,
    "host_syncs": 0,
    "graph_breaks": 0,
    "recompiles": 1
@@ -163,7 +163,7 @@
    "row": "bake_forward_dempster/smpl/B64",
    "batch": 64,
    "loadavg": "366.30 505.95 632.09 501/26885 1226808",
-   "ops": 3430,
+   "ops": 929,
    "host_syncs": 0,
    "graph_breaks": 0,
    "recompiles": 2
