@@ -7,8 +7,9 @@ and the grad mode (``"<key>/<torch.is_inference_mode_enabled()>/<torch.is_grad_e
 ``skin_affines``, ``corrective_features``, ``vertices``. A value computed under ``no_grad`` never serves a grad-enabled
 caller, and an inference tensor never serves a caller outside ``inference_mode``. ``Identity`` keeps the contact-frame
 placements of each frame set in ``_frame_placements``, keyed by the frames as given and the same two modes, so every
-pose of the identity reuses them (``HumanState.contact_frame_poses``). Each memo is read and written only by its own
-class.
+pose of the identity reuses them (``HumanState.contact_frame_poses``). Dynamo cannot trace the inference-mode check,
+so under ``torch.compile`` a state's outputs are traced, not memoised, and the placements are keyed as outside
+``inference_mode``. Each memo is read and written only by its own class.
 """
 
 from __future__ import annotations
@@ -248,7 +249,9 @@ class Identity:
         # A pose update reuses the placements: the rest mesh, the parents and the check depend on the frames alone. The
         # key holds each vertex id's type, so an entry the check would refuse never matches a checked one.
         entries = tuple((name, type(vertex), vertex, joint) for name, (vertex, joint) in frames.items())
-        key = (entries, torch.is_grad_enabled(), torch.is_inference_mode_enabled())
+        # Dynamo cannot trace the inference-mode check, so a compiled call reads the entry of an eager call outside it.
+        inference = not torch.compiler.is_compiling() and torch.is_inference_mode_enabled()
+        key = (entries, torch.is_grad_enabled(), inference)
         if key not in self._frame_placements:
             parents = _resolve_parents(frames, spec.joint_names, spec.parts)
             vertices = [int(vertex) for vertex, _ in frames.values()]
@@ -392,6 +395,8 @@ class HumanState:
         return se3.compose(self.kinematics.joint_poses.index_select(-2, joints), local)
 
     def _memoised(self, key: str, compute: Callable[[], torch.Tensor]) -> torch.Tensor:
+        if torch.compiler.is_compiling():  # Dynamo cannot trace the inference-mode check: the trace computes instead
+            return compute()
         key = f"{key}/{torch.is_inference_mode_enabled()}/{torch.is_grad_enabled()}"
         if key not in self._memo:
             self._memo[key] = compute()
