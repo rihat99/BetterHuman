@@ -26,8 +26,10 @@ from better_robot.lie import so3
 from better_robot.testing import FakeServer
 
 import better_human.studio.__main__ as command_line
+import better_human as bh
 from better_human.studio import layers as studio_layers
 from better_human.studio.app import HumanStudio
+from tests.support.random_archives import random_weight_spec
 
 
 @pytest.fixture
@@ -221,6 +223,7 @@ def _segment_section(studio: HumanStudio, fire: Any) -> None:
     studio.segment.saved.value = "seg1"
     fire("Load segmentation")
     assert session.part_names[-1] == "blob"
+    fire("Part", "blob")
     fire("Marquee select")
     assert _pointer_events(studio) == ["rect-select"]
     camera = SimpleNamespace(position=(0.0, -0.3, 4.0), wxyz=(0.0, 0.0, 1.0, 0.0), fov=1.0, aspect=1.0)
@@ -554,6 +557,55 @@ def test_frame_click_selects_and_syncs_editor(random_studio: HumanStudio) -> Non
     _click(studio, vertex + np.array([0.0, 0.0, 2.0]), vertex)
     assert studio.frames.active == name
     assert studio.frames.frame_dropdown.value == name
+
+
+def test_a_reset_that_removes_the_paint_target_leaves_painting_unassigned(random_studio: HumanStudio) -> None:
+    """Reset to skinning removes an added part: the paint target falls back to unassigned, as the Part dropdown
+    shows, and painting unassigns. The target stayed the removed part, the dropdown never showed it, and painting
+    raised a builtin ValueError."""
+    studio = random_studio
+    studio.segment.add_part("blob")
+    assert studio.segment.part == "blob" == studio.segment.part_dropdown.value
+    _control(studio, "Reset to skinning").fire()
+    assert studio.segment.part == "(unassigned)" == studio.segment.part_dropdown.value
+    studio.segment.assign(np.arange(10))
+    assert bool((studio.session.part_ids[:10] == -1).all())
+
+
+def test_apply_density_keeps_the_shape_on_the_sliders_and_the_segmentation(random_studio: HumanStudio) -> None:
+    """Apply density reloads the body at the new density with the shape the sliders show, the painted parts and the
+    pose. The reload baked the zero shape under sliders that still showed the old one, and put the skinning parts
+    back. Oracle for the mass: the same shape baked by a body loaded at 1000 kg/m^3."""
+    studio, session = random_studio, random_studio.session
+    _control(studio, "betas[0]").value = 1.5
+    _control(studio, "betas[0]").fire()
+    studio.segment.add_part("blob")
+    studio.segment.assign(np.arange(200))
+    names, part_ids, vertices = session.part_names, session.part_ids.clone(), session.vertices.clone()
+    _control(studio, "Density table").value = "uniform 1000 kg/m^3"
+    _control(studio, "Apply density").fire()
+    assert session.body.density.tolist() == 1000.0
+    assert session.shape["betas"][0].item() == 1.5 == _control(studio, "betas[0]").value
+    assert session.part_names == names and torch.equal(session.part_ids, part_ids)
+    torch.testing.assert_close(session.vertices, vertices, rtol=0, atol=0)
+    expected = bh.HumanModel.from_spec(session.body.spec, density=1000.0).bake(betas=session.shape["betas"])
+    assert session.total_mass == pytest.approx(float(expected.model.body_inertias[..., 0].sum()), rel=1e-6)
+
+
+def test_build_bodies_on_the_bodys_parts_reports_the_baked_part_masses(random_studio: HumanStudio) -> None:
+    """On the body's own segmentation, Build bodies reports each part's mass as ``HumanModel.bake`` integrates it
+    (the oracle: ``identity.model.body_inertias``), on SMPL and SMPL-X with a shape. The authored parts close at their
+    joints, which Build bodies placed at the origin: the licensed SMPL's pelvis came out 4.5 kg heavy."""
+    studio = random_studio
+    for body in (studio.session.body, bh.HumanModel.from_spec(random_weight_spec("smplx"))):
+        studio.session.load_body(body, body.spec.name)
+        studio.session.set_shape(betas=torch.linspace(-2.0, 2.0, body.spec.identity_groups["betas"]))
+        rows = studio.segment.build_bodies()
+        baked = studio.session.identity.model.body_inertias[body.part_body_ids, 0]
+        built = torch.tensor([mass for _, mass in rows[:-1]])
+        torch.testing.assert_close(
+            built, baked, rtol=1e-5, atol=1e-6, msg=lambda message: f"{body.spec.name}: {message}"
+        )
 
 
 @pytest.mark.licensed

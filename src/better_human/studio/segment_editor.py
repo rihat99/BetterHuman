@@ -49,6 +49,7 @@ class SegmentEditor:
     def build(self, sidebar: Any) -> None:
         """Add the Segment section to the viewer's ``Sidebar``."""
         locked, gui = self.locked, sidebar.gui
+        self.part = _UNASSIGNED  # the paint target the new dropdown shows
         self.part_dropdown = sidebar.dropdown(
             "Segment", "Part", options=self._options(), value=_UNASSIGNED, on_change=locked(self._set_part)
         )
@@ -88,8 +89,12 @@ class SegmentEditor:
         return tuple(persistence.list_saved(self._directory())) or ("(none)",)
 
     def refresh(self) -> None:
-        """Re-sync dropdowns after a body or segmentation change."""
+        """Re-sync dropdowns after a body or segmentation change; a paint target the parts lost becomes unassigned,
+        and the Part dropdown shows the paint target."""
+        if self.part not in self.session.part_names:
+            self.part = _UNASSIGNED
         self.part_dropdown.options = self._options()
+        self.studio.sidebar.set_value("Segment", "Part", value=self.part)
         self.saved.options = self._saved_options()
 
     def set_painting(self, enabled: bool) -> None:  # noqa: FBT001 - the switch is the main operand
@@ -162,25 +167,25 @@ class SegmentEditor:
     def build_bodies(self) -> list[tuple[str, float]]:
         """Close each part mesh, integrate its mass at the session density and fill the mass table.
 
-        Masses use the rest shape (``identity.rest_vertices``, identity part poses), as ``HumanModel.bake`` does; returns ``[(part, kg), ...]`` with a trailing ``("total", kg)``.
+        Masses use the rest shape (``identity.rest_vertices``, authored caps at its rest joints), as
+        ``HumanModel.bake`` does; returns ``[(part, kg), ...]`` with a trailing ``("total", kg)``.
         """
         session, num_parts = self.session, len(self.session.part_names)
-        body = session.body
+        body, rest_vertices = session.body, session.identity.rest_vertices.detach()
         authored = body.part_topology is not None and num_parts == body.spec.parts.count
         if authored and torch.equal(torch.as_tensor(session.part_ids).to(body.spec.parts.ids), body.spec.parts.ids):
-            topology = (
-                body.part_topology
-            )  # the body's own (possibly authored, closed) parts: same mass as ``HumanModel.bake``
+            # The body's own (possibly authored, closed) parts, capped at the part joints: the masses of the bake.
+            topology = body.part_topology
+            part_joints = torch.as_tensor(body.spec.parts.joints, device=rest_vertices.device)
+            positions = session.identity.rest_joint_translations.detach().index_select(-2, part_joints)
         else:
             topology = PartTopology.from_part_ids(body.spec.faces, session.part_ids, num_parts=num_parts)
-        poses = torch.zeros(num_parts, 7)
-        poses[:, 6] = 1.0
+            positions = rest_vertices.new_zeros(num_parts, 3)  # centroid caps: a position only moves the part frame
         density = session.body.density
         if density.numel() != num_parts:
             density = density.mean().expand(num_parts)
-        masses = part_inertias(
-            session.identity.rest_vertices.detach(), poses, topology=topology, density=density, check_mesh=True
-        )[:, 0].tolist()
+        inertias = part_inertias(rest_vertices, positions, topology=topology, density=density, check_mesh=True)
+        masses = inertias[:, 0].tolist()
         rows = [*zip(session.part_names, masses, strict=True), ("total", float(sum(masses)))]
         table = "\n".join(f"| {name} | {mass:.2f} |" for name, mass in rows)
         self.mass_table.content = f"| part | kg |\n|---|---|\n{table}"

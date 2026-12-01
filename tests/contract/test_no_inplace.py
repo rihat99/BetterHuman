@@ -56,7 +56,7 @@ STATE_MEMBERS: dict[str, Callable[[bh.HumanState], object]] = {
     "joint_transforms": lambda state: state.joint_transforms,
     "skin_affines": lambda state: state.skin_affines,
     "corrective_features": lambda state: state.corrective_features,
-    "rest_vertices": lambda state: state.rest_vertices,
+    "rest_vertices": lambda state: state.rest_vertices(),
     "vertices": lambda state: state.vertices,
     "points": lambda state: state.points(torch.tensor([0, 10, 20])),
     "landmarks": lambda state: state.landmarks(),

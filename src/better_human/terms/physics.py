@@ -7,7 +7,7 @@ from collections.abc import Sequence
 import torch
 from better_robot import forward_kinematics, inverse_dynamics
 from better_robot.dynamics import contact_wrenches
-from better_robot.exceptions import ShapeError
+from better_robot.exceptions import ArgumentError, ShapeError
 from better_robot.kinematics import difference
 from better_robot.optim import TermFn
 
@@ -23,9 +23,16 @@ def root_wrench(
     ``contacts``). Velocities and accelerations are central differences; the residual
     ``(B, T - 2, 6)`` is the free-flyer torque ``τ_root = (M a + b - Jᵀ f)[:6]`` at the interior
     knots, zero for a physically consistent motion. Time-local (``window=3``). Stream groups are
-    ignored: inertias depend on identity only. Raises :class:`~better_robot.exceptions.ShapeError` on evaluation
-    for ``q`` that is not a batched trajectory of three or more knots, or ``forces`` that do not match it.
+    ignored: inertias depend on identity only. Raises :class:`~better_robot.exceptions.ArgumentError` for an identity
+    of a body loaded with ``density=None``, whose bodies carry no mass, and
+    :class:`~better_robot.exceptions.ShapeError` on evaluation for ``q`` that is not a batched trajectory of three or
+    more knots, or ``forces`` that do not match it.
     """
+    if identity.human.density is None:
+        raise ArgumentError(
+            "root_wrench needs body inertias, and this identity's body was loaded with density=None: every residual "
+            'would be zero. Load it with a density (the default "Dempster", or kg/m^3).'
+        )
     model = identity.model
     contacts = tuple(contacts)
     for name in contacts:

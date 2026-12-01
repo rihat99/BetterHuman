@@ -51,3 +51,15 @@ def test_ground_defaults_to_the_family_up_axis(human: bh.HumanModel) -> None:
 def test_gravity_of_an_unknown_up_axis_is_an_argument_error(up_axis: str) -> None:
     with pytest.raises(ArgumentError, match=r"is not one of \['\+x', '-x', '\+y'"):
         gravity(up_axis)
+
+
+def test_reprojection_of_both_vertex_ids_and_joints_is_refused() -> None:
+    """``joints=True`` beside ``vertex_ids`` was ignored: the term projected the vertices alone."""
+    with pytest.raises(ArgumentError, match=r"pass vertex_ids or joints=True, not both"):
+        terms.reprojection(target="pixels", vertex_ids=[0], joints=True)
+
+
+def test_root_wrench_of_a_body_without_inertias_is_refused(human: bh.HumanModel) -> None:
+    """A body loaded with ``density=None`` has no mass, so the residual was zero for any motion and any forces."""
+    with pytest.raises(ArgumentError, match=r"root_wrench needs body inertias.*density=None.*Load it with a density"):
+        terms.root_wrench(human.bake(), [], dt=1e-2)

@@ -2,7 +2,8 @@
 
 ``HumanState._memo`` (a state's outputs) and ``Identity._frame_placements`` (an identity's contact-frame placements)
 are the only caches: both are ``init=False``, so ``dataclasses.replace`` starts them empty, each is reached by one
-function, and each key carries the grad mode, so a value made under ``no_grad`` never serves a differentiable call.
+function, and each key carries the grad mode and the inference mode, so a value made under ``no_grad`` never serves a
+differentiable call and an inference tensor never serves a call outside ``inference_mode``.
 A new cache fails here: a dataclass field with ``init=False``, a module-level empty container, a ``functools`` cache
 outside ``FUNCTOOLS_CACHES`` (each entry with its reason; none today), or a declared cache reached from another
 function.
@@ -177,3 +178,19 @@ def test_a_value_made_under_no_grad_never_serves_a_grad_call() -> None:
     torch.autograd.grad((vertices.sum() + frames.sum()), state.q)
     assert {key.rsplit("/", 1)[1] for key in state._memo} == {"False", "True"}
     assert {key[1] for key in state.identity._frame_placements} == {False, True}
+
+
+def test_an_inference_tensor_never_serves_a_call_outside_inference_mode() -> None:
+    """Both caches key by the inference mode too: after an ``inference_mode`` read, a ``no_grad`` read gets normal
+    tensors, which a later differentiable loss may save. Keyed by the grad mode alone, it got the inference tensors,
+    and a loss on the vertices raised in backward."""
+    state = _state(grad=False)
+    with torch.inference_mode():
+        assert state.vertices.is_inference()
+        assert state.identity._contact_placements(FRAMES)[1].is_inference()
+    with torch.no_grad():
+        vertices, skin_affines = state.vertices, state.skin_affines
+        placements = state.identity._contact_placements(FRAMES)[1]
+    assert not any(value.is_inference() for value in (vertices, skin_affines, placements))
+    weights = torch.ones(3, dtype=vertices.dtype, requires_grad=True)
+    (vertices * weights).sum().backward()

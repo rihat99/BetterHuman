@@ -16,11 +16,14 @@ from __future__ import annotations
 import numbers
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from typing import final
+from typing import TYPE_CHECKING, final
 
 import torch
 from better_robot.exceptions import ArgumentError, UnknownNameError
 from better_robot.lie import so3
+
+if TYPE_CHECKING:
+    from .spec import Parts
 
 
 @final
@@ -44,28 +47,30 @@ class ContactFrames:
 def _resolve_parents(
     entries: Mapping[str, tuple[int, str | None]],
     joint_names: Sequence[str],
-    part_ids: torch.Tensor,
+    parts: Parts,
 ) -> list[int]:
     """Resolve the parent joint index of every frame entry.
 
-    An explicit joint name wins. ``None`` falls back to the vertex's dominant
-    skinning joint (``Parts.ids``), which does not depend on shape.
+    An explicit joint name wins. ``None`` falls back to the joint of the vertex's
+    part (``parts.joints[parts.ids[vertex]]``; the SMPL family's: the dominant
+    skinning joint), which does not depend on shape.
 
     :param entries: name -> ``(vertex_id, joint_name | None)``, e.g. from
         ``better_human.io.read_frame_set``; a vertex id is any integer type.
     :param joint_names: the spec's native joint names.
-    :param part_ids: ``(V,)`` argmax skinning joint per vertex.
+    :param parts: the spec's segmentation: the part of every vertex and the joint of every part.
     :returns: one native joint index per entry, in entry order.
     :raises ~better_robot.exceptions.ArgumentError: for a vertex id outside ``[0, V)``.
     :raises ~better_robot.exceptions.UnknownNameError: for a joint name the family does not have.
     """
     index_by_name = {name: index for index, name in enumerate(joint_names)}
+    num_vertices = len(parts.ids)
     parents = []
     for name, (vertex, joint) in entries.items():
-        if isinstance(vertex, bool) or not isinstance(vertex, numbers.Integral) or not 0 <= vertex < len(part_ids):
-            raise ArgumentError(f"{name!r}: vertex id {vertex!r} is not an int in [0, {len(part_ids)})")
+        if isinstance(vertex, bool) or not isinstance(vertex, numbers.Integral) or not 0 <= vertex < num_vertices:
+            raise ArgumentError(f"{name!r}: vertex id {vertex!r} is not an int in [0, {num_vertices})")
         if joint is None:
-            parents.append(int(part_ids[int(vertex)]))
+            parents.append(parts.joints[int(parts.ids[int(vertex)])])
             continue
         if joint not in index_by_name:
             raise UnknownNameError("parent joint", joint, valid=joint_names)

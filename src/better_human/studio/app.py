@@ -416,11 +416,16 @@ class HumanStudio:
         self.session.set_q(torch.tensor(pose.q))
 
     def _reload(self, density: float | str) -> None:
-        """Reload the body at a new density, keeping the pose and frames."""
+        """Reload the body at a new density, keeping the shape the sliders show, the segmentation, the pose and the
+        frames."""
         self.density = density
-        q, frames = self.session.q.clone(), dict(self.session.frame_set)
-        self.session.load_body(self._load_body(), self._key(), frames)
-        self.session.set_q(q)
+        session = self.session
+        q, frames, shape = session.q.clone(), dict(session.frame_set), dict(session.shape)
+        names, part_ids = session.part_names, session.part_ids
+        session.load_body(self._load_body(), self._key(), frames)
+        session.set_shape(**shape)
+        session.set_segmentation(names, part_ids)
+        session.set_q(q)
 
     def _on_change(self, kind: str) -> None:
         if kind in ("body", "shape"):

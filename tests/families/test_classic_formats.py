@@ -246,6 +246,35 @@ def test_smpl_family_axis_angles_keep_the_quaternion_sign(tmp_path: Path) -> Non
     torch.testing.assert_close(q_back, negated, rtol=0, atol=1e-12)
 
 
+def _quaternion_series(w: torch.Tensor) -> torch.Tensor:
+    """Scalar-last quaternion of the axis-angle ``w (3,)`` by its Taylor series to degree 5: exact derivatives at 0."""
+    t2 = w.square().sum()
+    return torch.cat((w * (0.5 - t2 / 48 + t2 * t2 / 3840), (1 - t2 / 8 + t2 * t2 / 384)[None]))
+
+
+def test_smpl_family_axis_angle_derivatives_are_finite_at_both_singularities(tmp_path: Path) -> None:
+    """``to_classic`` turns the root quaternion of ``exp(w)`` back into ``w``. At ``w = 0`` its first three derivatives
+    are the identity map's, 1, 0 and 0 (float64): a norm under the Taylor branch made the second NaN, and the Taylor
+    coefficient 2/3 in place of 1/3 (``2 asin(s) / s = 2 + s^2 / 3``) made the third 0.25. At the float32 root
+    quaternion ``(1e-20, 0, 0, -1)`` the unselected division by ``1e-20`` overflowed and the gradient was NaN."""
+    identity = bh.HumanModel.from_spec(flame_spec(tmp_path), density=None).bake()
+    neutral = identity.model.q_neutral
+    w = torch.zeros(3, dtype=F64, requires_grad=True)
+    q = torch.cat((neutral[:3], _quaternion_series(w), neutral[7:]))
+    angle = bh.to_classic(identity, q).global_orient[0]
+    (first,) = torch.autograd.grad(angle, w, create_graph=True)
+    (second,) = torch.autograd.grad(first[0], w, create_graph=True)
+    (third,) = torch.autograd.grad(second[0], w)
+    expected = torch.tensor([1.0, 0.0, 0.0], dtype=F64)
+    torch.testing.assert_close(torch.stack((first[0], second[0], third[0])), expected, rtol=0, atol=1e-12)
+
+    identity = bh.HumanModel.from_spec(flame_spec(tmp_path, dtype=F32), density=None).bake()
+    neutral = identity.model.q_neutral
+    q = torch.cat((neutral[:3], neutral.new_tensor((1e-20, 0.0, 0.0, -1.0)), neutral[7:])).requires_grad_()
+    bh.to_classic(identity, q).global_orient.sum().backward()
+    assert torch.isfinite(q.grad).all()
+
+
 def test_misused_arguments_raise_library_errors(tmp_path: Path) -> None:
     """Principle 2.7: batches that do not broadcast raise ``ShapeError`` naming them, and the other function's first
     argument raises ``ArgumentError``, instead of torch's ``RuntimeError`` or an ``AttributeError``."""

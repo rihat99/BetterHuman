@@ -3,16 +3,18 @@
 from __future__ import annotations
 
 import json
+from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
 import pytest
 import torch
 from better_robot.exceptions import ArgumentError, UnknownNameError
+from better_robot.kinematics import integrate
 from better_robot.lie import so3
 
 import better_human as bh
-from better_human.core import vertex_normals
+from better_human.core import Parts, vertex_normals
 from better_human.io import weight_path
 from tests.support.random_archives import SMPLX_FRAMES, random_weight_spec
 from tests.support.synthetic import flame_spec
@@ -138,6 +140,24 @@ def test_any_integer_vertex_id_takes_its_parent_from_the_name_or_the_skinning(fl
     frames = {"a": (np.int64(1), None), "b": (np.int32(3), "jaw")}
     human = bh.HumanModel.from_spec(flame, density=None, contact_frames=frames)
     assert human.contact_frames.parent_joints == (int(flame.parts.ids[1]), flame.joint_id("jaw"))
+
+
+def test_a_frame_without_a_joint_rides_the_joint_of_its_vertexs_part() -> None:
+    """A frame without a joint name rides ``parts.joints[parts.ids[vertex]]``, in ``from_spec`` and in
+    ``contact_frame_poses``. Both took the part index for the joint: on an SMPL cut into two parts, the head region on
+    the head joint (15), a crown frame rode joint 1, ``left_hip``."""
+    spec = random_weight_spec("smpl")
+    head = spec.joint_id("head")
+    ids = (spec.parts.ids == head).long()  # part 1: the head's skinning region; part 0: the rest, on the pelvis
+    spec = replace(spec, parts=Parts(ids, (0, head), (None, None), {}))
+    vertex = int(torch.nonzero(ids)[0])
+    frames, named = {"crown": (vertex, None)}, {"crown": (vertex, "head")}
+    human = bh.HumanModel.from_spec(spec, density=None, contact_frames=frames)
+    assert human.contact_frames.parent_joints == (head,)
+    identity = human.bake()
+    tangent = 0.3 * torch.randn(identity.model.nv, generator=torch.Generator().manual_seed(0))
+    state = identity.forward(integrate(identity.model, identity.model.q_neutral, tangent))
+    torch.testing.assert_close(state.contact_frame_poses(frames), state.contact_frame_poses(named))
 
 
 @pytest.mark.licensed

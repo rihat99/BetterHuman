@@ -1,9 +1,8 @@
 {
  "meta": {
-  "commit": "af974d0",
+  "commit": "2c01c29",
   "dirty": false,
   "command": "benchmarks/run.py --counters-only --out benchmarks/thresholds/torch-2.13.0.json",
-  "better_robot_file": "BetterRobot/site-packages/better_robot/__init__.py",
   "torch": "2.13.0+cu129",
   "python": "3.12.14",
   "device": "cpu",
@@ -13,21 +12,22 @@
    3
   ],
   "dtype": "torch.float32",
+  "date": "2026-12-01T23:22:44",
+  "loadavg_start": "303.36 543.00 655.44 337/26575 1193046",
+  "better_robot_file": "BetterRobot/site-packages/better_robot/__init__.py",
   "env": {
    "MALLOC_MMAP_THRESHOLD_": null,
    "MALLOC_TRIM_THRESHOLD_": null,
    "NUMPY_MADVISE_HUGEPAGE": "0"
   },
-  "date": "2026-11-16T19:53:42",
-  "loadavg_start": "5.14 10.51 14.83 15/17843 3493851",
-  "loadavg_end": "5.28 9.57 14.24 4/17834 3494635",
-  "total_s": 58.7
+  "loadavg_end": "309.51 484.63 622.43 92/26372 1238205",
+  "total_s": 110.8
  },
  "rows": [
   {
    "row": "fk_vertices/smplx/B1",
    "batch": 1,
-   "loadavg": "5.14 10.51 14.83 4/17843 3493878",
+   "loadavg": "303.36 543.00 655.44 375/26640 1193876",
    "ops": 111,
    "host_syncs": 0,
    "graph_breaks": 0,
@@ -36,7 +36,7 @@
   {
    "row": "fk_vertices/smplx/B64",
    "batch": 64,
-   "loadavg": "5.05 10.40 14.77 4/17854 3493900",
+   "loadavg": "306.87 535.87 651.91 515/26650 1195747",
    "ops": 111,
    "host_syncs": 0,
    "graph_breaks": 0,
@@ -45,7 +45,7 @@
   {
    "row": "fk_streams/smplx/B1",
    "batch": 1,
-   "loadavg": "5.05 10.40 14.77 6/17840 3493934",
+   "loadavg": "315.37 533.83 650.63 483/26664 1197612",
    "ops": 192,
    "host_syncs": 0,
    "graph_breaks": 0,
@@ -54,7 +54,7 @@
   {
    "row": "fk_streams/smplx/B64",
    "batch": 64,
-   "loadavg": "5.04 10.31 14.72 5/17846 3493996",
+   "loadavg": "338.41 534.98 650.37 546/26734 1199561",
    "ops": 192,
    "host_syncs": 0,
    "graph_breaks": 0,
@@ -63,7 +63,7 @@
   {
    "row": "joint_poses/smplx/B1",
    "batch": 1,
-   "loadavg": "5.12 10.24 14.67 3/17847 3494048",
+   "loadavg": "363.08 533.78 648.75 498/27237 1202354",
    "ops": 79,
    "host_syncs": 0,
    "graph_breaks": 0,
@@ -72,7 +72,7 @@
   {
    "row": "joint_poses/smplx/B64",
    "batch": 64,
-   "loadavg": "5.12 10.24 14.67 7/17838 3494054",
+   "loadavg": "363.08 533.78 648.75 510/27245 1202971",
    "ops": 79,
    "host_syncs": 0,
    "graph_breaks": 0,
@@ -81,7 +81,7 @@
   {
    "row": "contact_frame_poses/smplx/B1",
    "batch": 1,
-   "loadavg": "5.12 10.24 14.67 4/17838 3494059",
+   "loadavg": "359.31 530.16 646.96 468/27289 1203907",
    "ops": 124,
    "host_syncs": 0,
    "graph_breaks": 0,
@@ -90,7 +90,7 @@
   {
    "row": "contact_frame_poses/smplx/B64",
    "batch": 64,
-   "loadavg": "5.12 10.24 14.67 7/17836 3494084",
+   "loadavg": "368.65 529.27 646.04 631/27267 1205334",
    "ops": 124,
    "host_syncs": 0,
    "graph_breaks": 0,
@@ -99,8 +99,8 @@
   {
    "row": "to_classic/smplx/B1",
    "batch": 1,
-   "loadavg": "5.03 10.13 14.62 2/17815 3494099",
-   "ops": 84,
+   "loadavg": "368.65 529.27 646.04 368/27248 1206502",
+   "ops": 82,
    "host_syncs": 0,
    "graph_breaks": 0,
    "recompiles": 1
@@ -108,16 +108,34 @@
   {
    "row": "to_classic/smplx/B64",
    "batch": 64,
-   "loadavg": "5.03 10.13 14.62 4/17815 3494113",
-   "ops": 84,
+   "loadavg": "362.36 525.29 644.13 529/27163 1207470",
+   "ops": 82,
    "host_syncs": 0,
    "graph_breaks": 0,
    "recompiles": 2
   },
   {
+   "row": "to_classic_pca/smplx/B1",
+   "batch": 1,
+   "loadavg": "362.36 525.29 644.13 533/27223 1208209",
+   "ops": 90,
+   "host_syncs": 4,
+   "graph_breaks": 3,
+   "recompiles": 5
+  },
+  {
+   "row": "to_classic_pca/smplx/B64",
+   "batch": 64,
+   "loadavg": "364.73 523.08 642.77 406/27134 1210069",
+   "ops": 90,
+   "host_syncs": 4,
+   "graph_breaks": 3,
+   "recompiles": 9
+  },
+  {
    "row": "bake_forward/smpl/B1",
    "batch": 1,
-   "loadavg": "5.03 10.13 14.62 3/17819 3494119",
+   "loadavg": "384.05 524.46 642.57 343/26522 1212248",
    "ops": 186,
    "host_syncs": 0,
    "graph_breaks": 0,
@@ -126,7 +144,7 @@
   {
    "row": "bake_forward/smpl/B64",
    "batch": 64,
-   "loadavg": "5.11 10.07 14.57 11/17805 3494149",
+   "loadavg": "381.32 521.56 641.00 497/26555 1214042",
    "ops": 186,
    "host_syncs": 0,
    "graph_breaks": 0,
@@ -135,7 +153,7 @@
   {
    "row": "bake_forward_dempster/smpl/B1",
    "batch": 1,
-   "loadavg": "5.11 10.07 14.57 3/17823 3494205",
+   "loadavg": "405.80 524.31 641.25 492/27099 1216977",
    "ops": 3430,
    "host_syncs": 0,
    "graph_breaks": 0,
@@ -144,7 +162,7 @@
   {
    "row": "bake_forward_dempster/smpl/B64",
    "batch": 64,
-   "loadavg": "4.99 9.80 14.41 5/17839 3494414",
+   "loadavg": "366.30 505.95 632.09 501/26885 1226808",
    "ops": 3430,
    "host_syncs": 0,
    "graph_breaks": 0,

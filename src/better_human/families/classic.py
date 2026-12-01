@@ -375,17 +375,20 @@ def _axis_angle(quaternion: torch.Tensor) -> torch.Tensor:
     quaternion = so3.normalize(quaternion)
     vector = quaternion[..., :3]
     scalar = quaternion[..., 3:4]
-    sin_half = vector.norm(dim=-1, keepdim=True)
-    positive_singularity = (sin_half < 1e-7) & (scalar >= 0)
-    safe_sin_half = torch.where(positive_singularity, torch.ones_like(sin_half), sin_half)
+    # The squared norm, not the norm, so that every derivative is finite at a zero vector; both singular branches
+    # divide by one, so no unselected entry overflows and passes 0 * inf through torch.where.
+    sin_half_squared = vector.square().sum(dim=-1, keepdim=True)
+    singular = sin_half_squared < 1e-14
+    positive_singularity = singular & (scalar >= 0)
+    safe_sin_half = torch.where(singular, torch.ones_like(sin_half_squared), sin_half_squared).sqrt()
     angle = 2.0 * torch.atan2(safe_sin_half, scalar)
-    full_factor = angle / safe_sin_half.clamp(min=1e-30)
-    taylor_factor = 2.0 + (2.0 / 3.0) * sin_half.square()
+    full_factor = angle / safe_sin_half
+    taylor_factor = 2.0 + sin_half_squared / 3.0  # 2 asin(s) / s = 2 + s^2 / 3 + O(s^4)
     axis_angle = torch.where(positive_singularity, taylor_factor, full_factor) * vector
 
-    negative_singularity = (sin_half < 1e-7) & (scalar < 0)
+    negative_singularity = singular & (scalar < 0)
     # Built without an item assignment: on CUDA, `fallback[..., 0] = x` fills through a host read of x.
-    fallback = torch.nn.functional.pad(torch.full_like(sin_half, 2.0 * torch.pi), (0, 2))
+    fallback = torch.nn.functional.pad(torch.full_like(scalar, 2.0 * torch.pi), (0, 2))
     return torch.where(negative_singularity.expand_as(axis_angle), fallback, axis_angle)
 
 
