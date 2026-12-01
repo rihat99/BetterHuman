@@ -37,5 +37,5 @@ above. The writer uses two-space indentation and a trailing newline, and replace
 
 `better_human.io.formats` migrates version 0 in memory: it wraps the mapping in the header and turns a bare vertex id
 into `{"vertex_id": id, "joint_name": null}`, and an entry `{"vertex", "joint"}` into `{"vertex_id", "joint_name"}`. A file is version 0 only when it has no `format` key and every value is a vertex
-id or `{"vertex", "joint"}`; any other file without `format`, a top-level array, and a file with `format` but no
-`format_version` or with `format_version` 0 are refused. A later version is refused with both versions named.
+id or `{"vertex", "joint"}`; any other file without `format`, a top-level array, a file with `format` but no
+`format_version`, and a file with `format_version` 0, with or without `format`, are refused. A later version is refused with both versions named.

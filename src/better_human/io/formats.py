@@ -83,8 +83,8 @@ def upgrade(fields: Mapping[str, Any], *, format: str, source: str = "<mapping>"
 
     A file that names its ``format`` is checked before any migration, so a file of another format is refused rather
     than migrated into this one; a file without ``format`` or ``format_version`` is version 0. Raises
-    :class:`FormatError` for ``fields`` that are not a mapping, another format, a later version, or a version no
-    migration starts from, and :class:`~better_robot.exceptions.UnknownNameError` for a ``format`` not in
+    :class:`FormatError` for ``fields`` that are not a mapping, another format, a later version, a ``format_version``
+    below 1, or a version no migration starts from, and :class:`~better_robot.exceptions.UnknownNameError` for a ``format`` not in
     :data:`LATEST`.
     """
     if format not in LATEST:
@@ -97,6 +97,12 @@ def upgrade(fields: Mapping[str, Any], *, format: str, source: str = "<mapping>"
     latest = LATEST[format]
     if "format" in fields:
         check_format(fields, format=format, version=latest, source=source)
+    elif "format_version" in fields and _version(fields, format=format, source=source) < 1:
+        fix = _fix(format, "write it with this version's writer or converter").capitalize()
+        raise FormatError(
+            f"{source}: a {format} file with format_version {fields['format_version']} and no format; version 0 is "
+            f"the file without a header. {fix}."
+        )
     upgraded = dict(fields)
     while (version := _version(upgraded, format=format, source=source)) < latest:
         migrate = MIGRATIONS.get((format, version))

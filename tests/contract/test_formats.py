@@ -190,6 +190,15 @@ def test_a_file_that_names_its_format_at_version_0_is_refused(format: str) -> No
         upgrade(fields, format=format, source="f.json")
 
 
+@pytest.mark.parametrize("format", [FRAME_SET, SEGMENTATION_FORMAT])
+def test_a_file_at_version_0_without_its_format_is_refused(format: str) -> None:
+    """A ``format_version`` without ``format`` is a header too, so the file is not version 0. Such a file was migrated
+    as a version-0 one: its ``format_version`` became a frame, or a part, of the result."""
+    fields = {"format_version": 0, "pelvis": 3458}
+    with pytest.raises(FormatError, match=rf"f\.json: a {format} file with format_version 0 and no format; version 0"):
+        upgrade(fields, format=format, source="f.json")
+
+
 @pytest.mark.parametrize("version", ["1", 1.0, None, True])
 def test_a_version_that_is_not_an_integer_is_refused(version: object) -> None:
     with pytest.raises(FormatError, match=rf"format_version {version!r} is not an integer\. Write the file"):

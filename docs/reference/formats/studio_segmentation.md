@@ -37,5 +37,5 @@ array of vertex ids is refused with `better_human.io.FormatError`, whose message
 ## Migration
 
 `better_human.io.formats` migrates version 0 in memory: it wraps the mapping in the header as `parts`. A file is
-version 0 only when it has no `format` key and every value is an array; any other file without `format`, a file with
-`format` at `format_version` 0, and a file that is not a JSON object, are refused.
+version 0 only when it has no `format` key and every value is an array; any other file without `format`, a file at
+`format_version` 0, with or without `format`, and a file that is not a JSON object, are refused.
