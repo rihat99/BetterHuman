@@ -27,6 +27,7 @@ from better_robot.testing import FakeServer
 
 import better_human.studio.__main__ as command_line
 import better_human as bh
+from better_human.io import weight_path
 from better_human.studio import layers as studio_layers
 from better_human.studio.app import HumanStudio
 from tests.support.random_archives import random_weight_spec
@@ -592,20 +593,38 @@ def test_apply_density_keeps_the_shape_on_the_sliders_and_the_segmentation(rando
     assert session.total_mass == pytest.approx(float(expected.model.body_inertias[..., 0].sum()), rel=1e-6)
 
 
+def _assert_build_bodies_reports_the_baked_part_masses(studio: HumanStudio, body: bh.HumanModel) -> None:
+    """Build bodies on ``body``'s own segmentation, with a shape, against ``identity.model.body_inertias``."""
+    studio.session.load_body(body, body.spec.name)
+    group, width = next(iter(body.spec.identity_groups.items()))
+    studio.session.set_shape(**{group: torch.linspace(-2.0, 2.0, width)})
+    rows = studio.segment.build_bodies()
+    baked = studio.session.identity.model.body_inertias[body.part_body_ids, 0]
+    built = torch.tensor([mass for _, mass in rows[:-1]])
+    torch.testing.assert_close(built, baked, rtol=1e-5, atol=1e-6, msg=lambda message: f"{body.spec.name}: {message}")
+
+
 def test_build_bodies_on_the_bodys_parts_reports_the_baked_part_masses(random_studio: HumanStudio) -> None:
     """On the body's own segmentation, Build bodies reports each part's mass as ``HumanModel.bake`` integrates it
-    (the oracle: ``identity.model.body_inertias``), on SMPL and SMPL-X with a shape. The authored parts close at their
-    joints, which Build bodies placed at the origin: the licensed SMPL's pelvis came out 4.5 kg heavy."""
-    studio = random_studio
-    for body in (studio.session.body, bh.HumanModel.from_spec(random_weight_spec("smplx"))):
-        studio.session.load_body(body, body.spec.name)
-        studio.session.set_shape(betas=torch.linspace(-2.0, 2.0, body.spec.identity_groups["betas"]))
-        rows = studio.segment.build_bodies()
-        baked = studio.session.identity.model.body_inertias[body.part_body_ids, 0]
-        built = torch.tensor([mass for _, mass in rows[:-1]])
-        torch.testing.assert_close(
-            built, baked, rtol=1e-5, atol=1e-6, msg=lambda message: f"{body.spec.name}: {message}"
-        )
+    (the oracle: ``identity.model.body_inertias``), on SMPL, SMPL-X and SMPL-H with a shape. The authored parts close
+    at their joints, which Build bodies placed at the origin: the licensed SMPL's pelvis came out 4.5 kg heavy."""
+    for body in (
+        random_studio.session.body,
+        bh.HumanModel.from_spec(random_weight_spec("smplx")),
+        bh.HumanModel.from_spec(random_weight_spec("smplh")),
+    ):
+        _assert_build_bodies_reports_the_baked_part_masses(random_studio, body)
+
+
+@pytest.mark.licensed
+def test_build_bodies_reports_the_baked_part_masses_of_mhr_and_soma(studio: HumanStudio) -> None:
+    """The same on MHR and SOMA. SOMA's neutral configuration is not its rest pose, and Build bodies integrated the
+    rest mesh, which the bake does not: a part came out 1.66 kg (13 %) light."""
+    for spec in (
+        bh.families.mhr(weight_path("MHR", "converted/mhr_lod1.npz")),
+        bh.families.soma(weight_path("SOMA", "soma_mid.npz")),
+    ):
+        _assert_build_bodies_reports_the_baked_part_masses(studio, bh.HumanModel.from_spec(spec))
 
 
 @pytest.mark.licensed

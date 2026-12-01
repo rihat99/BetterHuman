@@ -9,6 +9,7 @@ import numpy as np
 import torch
 from better_robot.viewer.tools import vertices_in_sphere
 
+from better_human.core import linear_blend_skinning
 from better_human.mass import PartTopology, part_inertias
 from better_human.studio import persistence
 
@@ -167,24 +168,28 @@ class SegmentEditor:
     def build_bodies(self) -> list[tuple[str, float]]:
         """Close each part mesh, integrate its mass at the session density and fill the mass table.
 
-        Masses use the rest shape (``identity.rest_vertices``, authored caps at its rest joints), as
-        ``HumanModel.bake`` does; returns ``[(part, kg), ...]`` with a trailing ``("total", kg)``.
+        Masses use the mesh ``HumanModel.bake`` integrates: the rest mesh skinned to the neutral configuration
+        (``model.q_neutral``, no corrective), authored caps at the part joints there; returns ``[(part, kg), ...]`` with
+        a trailing ``("total", kg)``.
         """
         session, num_parts = self.session, len(self.session.part_names)
-        body, rest_vertices = session.body, session.identity.rest_vertices.detach()
+        body, identity = session.body, session.identity
+        neutral = identity.forward(identity.model.q_neutral)
+        vertices = linear_blend_skinning(
+            identity.rest_vertices, neutral.skin_affines, weights=body.skin_matrix
+        ).detach()
         authored = body.part_topology is not None and num_parts == body.spec.parts.count
         if authored and torch.equal(torch.as_tensor(session.part_ids).to(body.spec.parts.ids), body.spec.parts.ids):
-            # The body's own (possibly authored, closed) parts, capped at the part joints: the masses of the bake.
+            # The body's own (possibly authored, closed) parts in their frames: the masses of the bake.
             topology = body.part_topology
-            part_joints = torch.as_tensor(body.spec.parts.joints, device=rest_vertices.device)
-            positions = session.identity.rest_joint_translations.detach().index_select(-2, part_joints)
+            part_poses = neutral.kinematics.joint_poses.index_select(-2, body.part_joint_ids).detach()
         else:
             topology = PartTopology.from_part_ids(body.spec.faces, session.part_ids, num_parts=num_parts)
-            positions = rest_vertices.new_zeros(num_parts, 3)  # centroid caps: a position only moves the part frame
+            part_poses = vertices.new_zeros(num_parts, 3)  # centroid caps: a position only moves the part frame
         density = session.body.density
         if density.numel() != num_parts:
             density = density.mean().expand(num_parts)
-        inertias = part_inertias(rest_vertices, positions, topology=topology, density=density, check_mesh=True)
+        inertias = part_inertias(vertices, part_poses, topology=topology, density=density, check_mesh=True)
         masses = inertias[:, 0].tolist()
         rows = [*zip(session.part_names, masses, strict=True), ("total", float(sum(masses)))]
         table = "\n".join(f"| {name} | {mass:.2f} |" for name, mass in rows)
