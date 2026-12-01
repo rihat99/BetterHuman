@@ -223,6 +223,7 @@ def _segment_section(studio: HumanStudio, fire: Any) -> None:
     studio.segment.saved.value = "seg1"
     fire("Load segmentation")
     assert session.part_names[-1] == "blob"
+    fire("Part", "blob")
     fire("Marquee select")
     assert _pointer_events(studio) == ["rect-select"]
     camera = SimpleNamespace(position=(0.0, -0.3, 4.0), wxyz=(0.0, 0.0, 1.0, 0.0), fov=1.0, aspect=1.0)
@@ -556,6 +557,19 @@ def test_frame_click_selects_and_syncs_editor(random_studio: HumanStudio) -> Non
     _click(studio, vertex + np.array([0.0, 0.0, 2.0]), vertex)
     assert studio.frames.active == name
     assert studio.frames.frame_dropdown.value == name
+
+
+def test_a_reset_that_removes_the_paint_target_leaves_painting_unassigned(random_studio: HumanStudio) -> None:
+    """Reset to skinning removes an added part: the paint target falls back to unassigned, as the Part dropdown
+    shows, and painting unassigns. The target stayed the removed part, the dropdown never showed it, and painting
+    raised a builtin ValueError."""
+    studio = random_studio
+    studio.segment.add_part("blob")
+    assert studio.segment.part == "blob" == studio.segment.part_dropdown.value
+    _control(studio, "Reset to skinning").fire()
+    assert studio.segment.part == "(unassigned)" == studio.segment.part_dropdown.value
+    studio.segment.assign(np.arange(10))
+    assert bool((studio.session.part_ids[:10] == -1).all())
 
 
 def test_build_bodies_on_the_bodys_parts_reports_the_baked_part_masses(random_studio: HumanStudio) -> None:

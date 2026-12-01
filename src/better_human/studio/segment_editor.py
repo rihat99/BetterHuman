@@ -49,6 +49,7 @@ class SegmentEditor:
     def build(self, sidebar: Any) -> None:
         """Add the Segment section to the viewer's ``Sidebar``."""
         locked, gui = self.locked, sidebar.gui
+        self.part = _UNASSIGNED  # the paint target the new dropdown shows
         self.part_dropdown = sidebar.dropdown(
             "Segment", "Part", options=self._options(), value=_UNASSIGNED, on_change=locked(self._set_part)
         )
@@ -88,8 +89,12 @@ class SegmentEditor:
         return tuple(persistence.list_saved(self._directory())) or ("(none)",)
 
     def refresh(self) -> None:
-        """Re-sync dropdowns after a body or segmentation change."""
+        """Re-sync dropdowns after a body or segmentation change; a paint target the parts lost becomes unassigned,
+        and the Part dropdown shows the paint target."""
+        if self.part not in self.session.part_names:
+            self.part = _UNASSIGNED
         self.part_dropdown.options = self._options()
+        self.studio.sidebar.set_value("Segment", "Part", value=self.part)
         self.saved.options = self._saved_options()
 
     def set_painting(self, enabled: bool) -> None:  # noqa: FBT001 - the switch is the main operand
