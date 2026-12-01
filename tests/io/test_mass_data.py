@@ -36,6 +36,7 @@ def test_a_segmentation_with_broken_semantics_is_a_format_error(
         mass_data.shipped_segmentation("smpl")
 
 
-def test_the_shipped_segmentation_passes_its_checks() -> None:
-    num_vertices, parts = mass_data.shipped_segmentation("smpl")
-    assert num_vertices == 6890 and sorted(parts) == list(range(24))
+@pytest.mark.parametrize(("family", "vertex_count", "part_count"), [("smpl", 6890, 24), ("smplx", 10475, 55)])
+def test_the_shipped_segmentations_pass_their_checks(family: str, vertex_count: int, part_count: int) -> None:
+    num_vertices, parts = mass_data.shipped_segmentation(family)
+    assert num_vertices == vertex_count and sorted(parts) == list(range(part_count))

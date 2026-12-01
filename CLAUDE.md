@@ -141,7 +141,7 @@ file); no test checks them, a reviewer does.
 - Procedures: `.claude/skills/add-body-family/SKILL.md`, `.claude/skills/regenerate-goldens/SKILL.md` and
   `.claude/skills/release/SKILL.md`.
 - `tools/convert/` turns upstream releases into the archives the loaders read; `tools/parity/` holds one folder per
-  oracle, each with its pinned environment, dump scripts and a README; `tools/render_segmentation.py` draws the
-  segmentation images of `docs/mass.md`.
+  oracle, each with its pinned environment, dump scripts and a README; `tools/segment_smplx.py` builds SMPL-X's
+  closed segmentation and `tools/render_segmentation.py` draws the segmentation images of `docs/mass.md`.
 - `agent_notes/` (one folder per task: plan, state, notes) and `trash/` are ignored whole; nothing tracked cites
   them.

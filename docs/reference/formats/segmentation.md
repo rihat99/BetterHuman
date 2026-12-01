@@ -1,13 +1,13 @@
 # Closed segmentation (`better_human.segmentation`)
 
 A family's body cut into closed part meshes, for the part inertias of `HumanModel.bake` (`density=...`). BetterHuman
-ships one, `src/better_human/io/assets/smpl_segmentation.npz` (SMPL's 24 parts), read by
-`better_human.io.mass_data.shipped_segmentation("smpl")`; the SMPL loader puts it in `Parts.closed_faces`. A NumPy
-`.npz` archive, read with `allow_pickle=False`.
+ships two in `src/better_human/io/assets/`: `smpl_segmentation.npz` (SMPL's 24 parts) and `smplx_segmentation.npz`
+(SMPL-X's 55 parts), read by `better_human.io.mass_data.shipped_segmentation("smpl")` and `("smplx")`; the family's
+loader puts it in `Parts.closed_faces`. A NumPy `.npz` archive, read with `allow_pickle=False`.
 
 | version | status | written by |
 |---|---|---|
-| 1 | current | converted from the pickled `smpl_3d_segmentation.npy` that BetterHuman shipped earlier; the two shoulder faces that spine3 and a collar both listed were later dropped from every part, so every part is closed |
+| 1 | current | SMPL: converted from the pickled `smpl_3d_segmentation.npy` that BetterHuman shipped earlier; the two shoulder faces that spine3 and a collar both listed were later dropped from every part, so every part is closed. SMPL-X: built by `tools/segment_smplx.py` |
 
 ## Header
 
@@ -21,6 +21,8 @@ ships one, `src/better_human/io/assets/smpl_segmentation.npz` (SMPL's 24 parts),
 
 `P` is the number of parts. A face indexes the concatenation `[vertices (V, 3); joints (J, 3)]` of the family's rest
 mesh and rest joints: an index `>= V` is joint `index - V`, a cap that closes the part where it meets its neighbour.
+Two parts that meet hold the same cap triangle, so it cancels when `drop_joints` merges them. A part may also list
+faces that are not faces of the mesh: SMPL-X's jaw lists 30 that close the mouth, the one opening of its surface.
 
 | field | dtype | shape | meaning |
 |---|---|---|---|

@@ -197,6 +197,7 @@ SMPLX = FamilyTable(
     face_joints=(22, 23, 24),
     left_hand_joints=tuple(range(25, 40)),
     right_hand_joints=tuple(range(40, 55)),
+    closed_segmentation="smplx",
 )
 
 MANO = FamilyTable(

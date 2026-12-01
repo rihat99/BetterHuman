@@ -54,6 +54,7 @@ TRACKED_NPZ = {
     "src/better_human/io/assets/density_tables.npz",
     "src/better_human/io/assets/mhr2smplx_mapping.npz",
     "src/better_human/io/assets/smpl_segmentation.npz",
+    "src/better_human/io/assets/smplx_segmentation.npz",
     *(
         f"tests/support/formats/{name}.npz"
         for name in ("density_tables_v1", "mhr_v1", "mhr_v2", "segmentation_v1", "soma_v1", "soma_v2")

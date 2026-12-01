@@ -31,8 +31,8 @@ for density in ("Dempster", "Chandler", 1000.0):
     print(f"{density}: {float(subject.model.body_inertias[:, 0].sum()):.1f} kg")
 ```
 ```output
-Dempster: 77.4 kg
-Chandler: 71.2 kg
+Dempster: 77.8 kg
+Chandler: 71.3 kg
 1000.0: 76.0 kg
 ```
 
@@ -52,7 +52,7 @@ torques = br.inverse_dynamics(model, state, v=zero, a=zero)
 print(f"weight: {float(torques[1]):.1f} N")  # y is up
 ```
 ```output
-weight: 759.4 N
+weight: 763.1 N
 ```
 
 Contact forces enter as wrenches on the joints: BetterRobot's `dynamics.contact_wrenches` turns world forces at
@@ -64,7 +64,7 @@ frames = bh.io.shipped_frame_set("smplx_contacts")
 subject = bh.load("smplx", contact_frames=frames).bake()
 model = subject.model
 state = br.forward_kinematics(model, model.q_neutral)
-support = torch.tensor([0.0, 759.4 / 2, 0.0]).expand(2, 3)  # (2, 3): one force per heel
+support = torch.tensor([0.0, 763.1 / 2, 0.0]).expand(2, 3)  # (2, 3): one force per heel
 wrenches = br.dynamics.contact_wrenches(model, state, forces=support, frames=["heel_left", "heel_right"])
 torques = br.inverse_dynamics(model, state, v=zero, a=zero, external_forces=wrenches)
 print(f"vertical root force: {abs(float(torques[1])):.1f} N")
@@ -75,10 +75,12 @@ vertical root force: 0.0 N
 
 ## How the parts close
 
-SMPL ships an authored segmentation whose parts close at the joints. Every other family, SMPL-X, MHR and SOMA
-included, closes the parts of its strongest skinning joints with caps at the centroid of each seam. Neighbours share
-their caps, so the parts add up to the whole body's volume to within 0.01 % on SMPL and SMPL-X. The ragged seams of
-SOMA and of MHR's coarse levels of detail lose more: 2.4 % on SOMA, 16 % at MHR's coarsest level.
+SMPL and SMPL-X ship an authored segmentation: every face belongs to one part, each part meets its parent and its
+children along one ring of edges, and a fan from that ring to the child's joint closes both. SMPL has 24 parts.
+SMPL-X has 55: the same body cuts, the jaw, the two eyeballs and one part per finger joint. Every other family, MHR
+and SOMA included, closes the parts of its strongest skinning joints with caps at the centroid of each seam.
+Neighbours share their caps, so the parts add up to the whole body's volume to within 0.01 % on SMPL and SMPL-X. The
+ragged seams of SOMA and of MHR's coarse levels of detail lose more: 2.4 % on SOMA, 16 % at MHR's coarsest level.
 
 | | SMPL | SMPL-X | MHR |
 |---|---|---|---|
@@ -87,7 +89,9 @@ SOMA and of MHR's coarse levels of detail lose more: 2.4 % on SOMA, 16 % at MHR'
 | skinning parts | ![SMPL argmax surface](segmentation/smpl_argmax_surface.png) | ![SMPL-X argmax surface](segmentation/smplx_argmax_surface.png) | ![MHR argmax surface](segmentation/mhr_argmax_surface.png) |
 | skinning, pulled apart | ![SMPL argmax split](segmentation/smpl_argmax_split.png) | ![SMPL-X argmax split](segmentation/smplx_argmax_split.png) | ![MHR argmax split](segmentation/mhr_argmax_split.png) |
 
-SMPL-X's authored parts are open shells that colour the studio, not solids; its masses come from the skinning
-parts. `uv run python tools/render_segmentation.py` redraws these images from your weights.
+The authored surfaces show the studio's vertex labels, which have fewer parts than SMPL-X's closed segmentation: one
+head and one part for the four fingers. The skinning rows show what a family without an authored segmentation gets.
+`uv run python tools/render_segmentation.py` redraws these images from your weights, and
+`uv run python tools/segment_smplx.py` rebuilds SMPL-X's segmentation.
 
 See also: [Bodies](bodies.md) for the bake, and BetterRobot's dynamics for what the masses are used for.

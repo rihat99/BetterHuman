@@ -196,8 +196,9 @@ def _reduce_joints(data: _JointData, dropped: Sequence[int]) -> _JointData:
     weights, indices = top_k_skin(dense / sums)
     closed_faces = None
     if data.parts.closed_faces is not None:
+        joined = _closed_part_survivors(data, dropped)
         closed_faces = {
-            new: _merged_closed_faces(data, [j for j in range(num_joints) if ancestor[j] == old], old_to_new)
+            new: _merged_closed_faces(data, [j for j in range(num_joints) if joined[j] == old], old_to_new)
             for new, old in enumerate(survivors)
         }
     return _JointData(
@@ -216,6 +217,26 @@ def _reduce_joints(data: _JointData, dropped: Sequence[int]) -> _JointData:
             closed_faces,
         ),
     )
+
+
+def _closed_part_survivors(data: _JointData, dropped: set[int]) -> list[int]:
+    """The surviving part that each part's authored closed mesh joins when the joints ``dropped`` go.
+
+    A dropped part joins the part it is capped against, the other part that holds the cap at its joint, so the shared
+    cap cancels whatever the file's joint tree is; a part without such a cap (a closed mesh of its own, an eyeball)
+    joins its joint's parent.
+    """
+    num_vertices = data.skin_weights.shape[0]
+    capped_against = dict(enumerate(data.parents))
+    for part, faces in data.parts.closed_faces.items():
+        for joint in torch.unique(faces[faces >= num_vertices] - num_vertices).tolist():
+            if joint != part:
+                capped_against[joint] = part
+    joined = list(range(len(data.joint_names)))
+    for joint in dropped:
+        while joined[joint] in dropped:
+            joined[joint] = capped_against[joined[joint]]
+    return joined
 
 
 def _merged_closed_faces(data: _JointData, members: Sequence[int], old_to_new: Mapping[int, int]) -> torch.Tensor:

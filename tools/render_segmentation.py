@@ -3,8 +3,8 @@
 For SMPL, SMPL-X and MHR at zero shape, each segmentation the body has (authored, argmax) is drawn twice: a
 part-coloured surface and an exploded view of the parts (``<family>_<authored|argmax>_<surface|split>.png``).
 The argmax parts are the closed topology ``PartTopology.from_part_ids`` builds from the family's vertex labelling
-(``FamilySpec.parts.ids``); SMPL's authored split is its closed topology from the shipped segmentation archive, and
-the authored surfaces colour the studio's shipped per-vertex labellings (SMPL and SMPL-X). Rendering is headless
+(``FamilySpec.parts.ids``); the authored split of SMPL and SMPL-X is the closed topology from the shipped segmentation
+archive, and the authored surfaces colour the studio's shipped per-vertex labellings. Rendering is headless
 matplotlib (Agg) with a fixed camera, fixed colours and a seeded colour permutation, so a rerun writes the same
 images. It reads the licensed weights under ``$BETTERHUMAN_MODELS_DIR``; a family whose weights are missing is
 reported and skipped. Regenerate the images with::
@@ -107,19 +107,6 @@ def _closed_meshes(topology: PartTopology, vertices: torch.Tensor, joints: torch
     return [(part.numpy(), faces.numpy()) for part, faces in topology.meshes(vertices, joints)]
 
 
-def _open_meshes(vertices: np.ndarray, faces: np.ndarray, labels: torch.Tensor, num_parts: int) -> Meshes:
-    """The open surface shell of each labelled part: the faces it joins, over the vertices they use."""
-    face_labels = PartTopology.face_parts(torch.from_numpy(faces), labels).numpy()
-    meshes = []
-    for part in range(num_parts):
-        part_faces = faces[face_labels == part]
-        used = np.unique(part_faces)
-        remap = np.full(len(vertices), -1, dtype=np.int64)
-        remap[used] = np.arange(len(used))
-        meshes.append((vertices[used], remap[part_faces]))
-    return meshes
-
-
 def _shipped_labels(family: str, num_vertices: int) -> tuple[torch.Tensor, int]:
     """The studio's shipped per-vertex labelling of ``family``: ``(labels (V,), number of parts)``, ``-1`` unlabelled.
 
@@ -134,7 +121,7 @@ def _shipped_labels(family: str, num_vertices: int) -> tuple[torch.Tensor, int]:
 
 
 def _render_family(family: str, human: bh.HumanModel, out_dir: Path) -> None:
-    """Write the argmax images of ``family`` and, when it ships a per-vertex labelling, the authored ones."""
+    """Write the argmax images of ``family`` and, for a family with an authored segmentation, the authored ones."""
     spec = human.spec
     identity = human.bake()
     vertices, joints = identity.rest_vertices.detach().cpu(), identity.rest_joint_translations.detach().cpu()
@@ -157,12 +144,8 @@ def _render_family(family: str, human: bh.HumanModel, out_dir: Path) -> None:
     labels, num_parts = _shipped_labels(family, len(points))
     colors = _colors(num_parts)
     _render(*_surface(points, faces, labels, colors), out_dir / f"{family}_authored_surface.png", wide=False)
-    if spec.parts.closed_faces is not None:
-        meshes = _closed_meshes(human.part_topology, vertices, joints)
-        colors = _colors(len(meshes))
-    else:
-        meshes = _open_meshes(points, faces, labels, num_parts)
-    _render(*_split(meshes, colors, centroid), out_dir / f"{family}_authored_split.png", wide=True)
+    meshes = _closed_meshes(human.part_topology, vertices, joints)
+    _render(*_split(meshes, _colors(len(meshes)), centroid), out_dir / f"{family}_authored_split.png", wide=True)
 
 
 def main() -> None:

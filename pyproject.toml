@@ -76,6 +76,7 @@ ignore = ["E501", "PLR0913", "PLR2004"]
 "examples/**" = ["T201"]
 "benchmarks/**" = ["T201"]  # scripts that report on stdout, as the examples do
 "tools/render_segmentation.py" = ["T201"]  # reports the figures it writes
+"tools/segment_smplx.py" = ["T201"]  # reports the archive it writes
 "!src/better_human/studio/**" = ["SLF001"]  # the studio reads public names only; tests and tools may reach in
 
 [tool.ruff.lint.flake8-tidy-imports.banned-api]
