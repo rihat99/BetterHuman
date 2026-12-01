@@ -113,10 +113,11 @@ def part_inertias(
     # On CPU the batch runs in chunks of about 2**17 face rows per thread, so each thread's face terms stay in its
     # cache: on one thread the faces of 64 SMPL bodies took 2.8 times as long in one piece as in chunks of eight, and on
     # 192 threads the faces of 64 MHR bodies took twice as long in chunks of three as in one piece. On CUDA each chunk
-    # costs its own kernel launches, so the batch is one piece.
+    # costs its own kernel launches, so the batch is one piece, and so it is under torch.compile, whose fused kernels
+    # keep no such temporaries (and which breaks its graph at torch.get_num_threads).
     flat = centered.reshape(-1, *centered.shape[-2:])
-    rows = 2**17 * torch.get_num_threads()
-    chunks = flat.split(max(1, rows // faces.shape[0])) if flat.device.type == "cpu" else (flat,)
+    chunked = flat.device.type == "cpu" and not torch.compiler.is_compiling()
+    chunks = flat.split(max(1, 2**17 * torch.get_num_threads() // faces.shape[0])) if chunked else (flat,)
     moments = torch.cat([_face_moments(chunk, faces, face_parts, topology.num_parts) for chunk in chunks])
     moments = moments.reshape(*batch, topology.num_parts, 13)
     signed_volume, signed_first, signed_second = (
