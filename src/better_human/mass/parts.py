@@ -100,13 +100,16 @@ def part_inertias(
     blocks = [vertices.index_select(-2, mesh_ids), positions.index_select(-2, cap_ids)]
     if centroid_sizes.numel():
         sums = vertices.new_zeros((*vertices.shape[:-2], centroid_sizes.shape[0], 3))
-        sums = sums.index_add(-2, centroid_slots, vertices.index_select(-2, centroid_ids))
+        members = vertices.index_select(-2, centroid_ids)
+        sums = sums.scatter_add(-2, centroid_slots[:, None].expand(members.shape), members)
         blocks.append(sums / centroid_sizes[:, None].to(dtype=vertices.dtype))
     points = torch.cat([block.expand(*batch, *block.shape[-2:]) for block in blocks], dim=-2)
 
     # inertia_of_mesh's integrals in world axes, each part about the mean of its points; the part frames rotate the
     # P results after, not the N points before.
-    origins = points.new_zeros((*batch, topology.num_parts, 3)).index_add(-2, point_parts, points)
+    # scatter_add, not index_add, whose CPU kernel adds one index at a time on one thread.
+    origins = points.new_zeros((*batch, topology.num_parts, 3))
+    origins = origins.scatter_add(-2, point_parts[:, None].expand(points.shape), points)
     origins = origins / point_counts[:, None].to(dtype=points.dtype)
     centered = points - origins.index_select(-2, point_parts)
     # On CPU the batch runs in chunks of about 2**17 face rows per thread, so each thread's face terms stay in its
