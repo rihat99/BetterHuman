@@ -60,6 +60,6 @@ def test_reprojection_of_both_vertex_ids_and_joints_is_refused() -> None:
 
 
 def test_root_wrench_of_a_body_without_inertias_is_refused(human: bh.HumanModel) -> None:
-    """A body loaded with ``density=None`` has no mass, so the residual was zero for any motion and any forces."""
+    """A body loaded with ``density=None`` has no mass, so the residual ignored the motion: it was ``-(J^T f)[:6]``."""
     with pytest.raises(ArgumentError, match=r"root_wrench needs body inertias.*density=None.*Load it with a density"):
         terms.root_wrench(human.bake(), [], dt=1e-2)

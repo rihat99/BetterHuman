@@ -30,8 +30,9 @@ def root_wrench(
     """
     if identity.human.density is None:
         raise ArgumentError(
-            "root_wrench needs body inertias, and this identity's body was loaded with density=None: every residual "
-            'would be zero. Load it with a density (the default "Dempster", or kg/m^3).'
+            "root_wrench needs body inertias, and this identity's body was loaded with density=None: the residual "
+            "would be -(J^T f)[:6], the contact forces alone, whatever the motion. Load it with a density (the default "
+            '"Dempster", or kg/m^3).'
         )
     model = identity.model
     contacts = tuple(contacts)
