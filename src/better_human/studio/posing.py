@@ -28,6 +28,7 @@ import better_human as bh
 
 _AXIS_NAME = {(1.0, 0.0, 0.0): "x", (0.0, 1.0, 0.0): "y", (0.0, 0.0, 1.0): "z"}
 _EULER_INDEX = {"x": 0, "y": 1, "z": 2}
+_QUATERNION_KIND = {"rigid": "free_flyer", "rotation": "spherical"}  #: joint manifold name -> handle kind
 
 
 @final
@@ -51,30 +52,23 @@ class JointHandle:
 def joint_handles(identity: bh.Identity) -> tuple[JointHandle, ...]:
     """Return one handle per poseable native skin joint of ``identity.model``.
 
-    SMPL/SMPLX map native joint ``j`` to BetterRobot joint ``j + 1``: the root
-    is a free-flyer, every other joint a spherical joint.  MHR walks the tree
-    upward from ``human.joint_ids[j]`` to the parent native joint,
-    collecting revolute host joints and skipping fixed and mimic joints; native
-    joint 0 (the world anchor) and joints without any host are not returned.
+    A native joint whose BetterRobot joint ``human.joint_ids[j]`` is a
+    free-flyer or a spherical joint (SMPL family, SOMA) edits that joint's
+    ``q`` slot.  Otherwise (MHR) the walk goes upward from it to the parent
+    native joint, collecting revolute host joints and skipping fixed and mimic
+    joints; a joint without any host (MHR's world anchor, SOMA's ``Root`` and
+    twist helpers) is not returned.
     """
     human = identity.human
     robot = identity.model
     joint_names = human.spec.joint_names
     native_leaves = [int(value) for value in human.joint_ids.tolist()]
-
-    if native_leaves == list(range(1, len(joint_names) + 1)):
-        handles = [JointHandle(0, joint_names[0], "free_flyer", robot.idx_qs[1], ())]
-        for native_index in range(1, len(joint_names)):
-            branch = robot.idx_qs[native_index + 1]
-            handles.append(JointHandle(native_index, joint_names[native_index], "spherical", branch, ()))
-        return tuple(handles)
-
     native_set = set(native_leaves)
     handles = []
-    for native_index in range(1, len(native_leaves)):
-        leaf = native_leaves[native_index]
-        if native_index == 1:
-            handles.append(JointHandle(native_index, joint_names[native_index], "free_flyer", robot.idx_qs[leaf], ()))
+    for native_index, leaf in enumerate(native_leaves):
+        kind = _QUATERNION_KIND.get(robot.joints[leaf].manifold.name)
+        if kind is not None:
+            handles.append(JointHandle(native_index, joint_names[native_index], kind, robot.idx_qs[leaf], ()))
             continue
         hosts: list[tuple[str, int]] = []
         current = leaf

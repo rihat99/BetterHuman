@@ -1,4 +1,4 @@
-"""Joint handles and local-rotation posing for SMPL (free-flyer + spherical), MHR (revolute channels) and SOMA.
+"""Joint handles and local-rotation posing for SMPL and SOMA (free-flyer + spherical) and MHR (revolute channels).
 
 SMPL runs on the random-weight archive in the full tier; MHR and SOMA read the licensed weights.
 """
@@ -91,6 +91,20 @@ def test_mhr_handle_table(mhr: bh.HumanModel) -> None:
     assert len(slots) == len(set(slots))
     assert all(axis in ("x", "y", "z") for h in channels for axis, _ in h.channels)
     assert len({h.native_index for h in handles}) == len(handles)
+
+
+@pytest.mark.licensed
+def test_soma_handle_table_and_spherical_round_trip(soma: bh.HumanModel) -> None:
+    """Every public SOMA joint but the universe ``Root`` takes a handle: the Hips free flyer and 76 spherical joints,
+    each a 4-slot quaternion of ``q``. SOMA's joint ids start at 0, so all but the Hips were dropped."""
+    handles = joint_handles(soma.bake())
+    public = [soma.spec.joint_names[joint] for joint in soma.spec.rig.public_ids.tolist()]
+    assert [h.name for h in handles] == public[1:]
+    assert [h.kind for h in handles] == ["free_flyer"] + ["spherical"] * (len(public) - 2)
+    assert [h.idx_q for h in handles[1:]] == list(range(7, 7 + 4 * (len(public) - 2), 4))
+    target, posed, _ = _pose_with(soma, "LeftForeArm", [0.0, 0.0, 0.3827, 0.9239])
+    assert _angle(target[3:], posed[3:]) < 1e-4
+    torch.testing.assert_close(posed[:3], target[:3], atol=1e-5, rtol=0)
 
 
 def test_smpl_spherical_round_trip(smpl: bh.HumanModel) -> None:
