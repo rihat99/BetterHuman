@@ -1,15 +1,15 @@
 """Every part of the SMPL family closes, and the part volumes sum to the mesh volume.
 
-The mesh volume is the mesh closed the way its parts are (SMPL-X has holes; one part caps each about its centroid).
-Each tolerance bounds the measured residual, whose cause is:
+The mesh volume is the mesh closed the way its parts are: a hole takes the parts' faces of mesh vertices that the mesh
+lacks (SMPL-X's jaw closes the mouth with 30), and a hole no such face closes a cap about its centroid. Each tolerance
+bounds the measured residual, whose cause is:
 
 - SMPL, authored parts: where spine3 meets a collar, three cap triangles per shoulder and the dropped shoulder face
   leave a 2.6 mL sliver in no part; measured -7.06e-5.
 - SMPL-H, parts from part ids: at the hands two junction polygons, and five runs whose neighbour cuts the seam at
   another vertex (where a third part touches it at one vertex), do not cancel: +3.7e-4 and -3.8e-4, net -4.1e-6.
-- SMPL-X, authored parts: every cap is shared, so only the mouth, a mesh hole, differs. The jaw closes it with a fan
-  from one corner, the mesh with a fan about its centroid: -1.3 mL, -1.73e-5, with or without hands and face.
-- SMPL-H without hands: every junction polygon is shared, so the sum is exact up to rounding.
+- SMPL-X, authored parts, and SMPL-H without hands: every cap is shared and the mouth closes with the jaw's faces in
+  both sums, so the sum is exact up to rounding: -1.8e-16 and -1.9e-16.
 """
 
 from __future__ import annotations
@@ -41,9 +41,9 @@ def _is_closed(faces: torch.Tensor) -> bool:
         ("smpl", {}, 1e-4),
         ("smplh", {}, 1e-5),
         ("smplh", {"hands": False}, 1e-12),
-        ("smplx", {}, 3e-5),
-        ("smplx", {"face": False}, 3e-5),
-        ("smplx", {"hands": False, "face": False}, 3e-5),
+        ("smplx", {}, 1e-12),
+        ("smplx", {"face": False}, 1e-12),
+        ("smplx", {"hands": False, "face": False}, 1e-12),
     ],
     ids=["smpl", "smplh", "smplh-no-hands", "smplx", "smplx-no-face", "smplx-no-hands-no-face"],
 )
@@ -51,9 +51,18 @@ def test_parts_are_closed_and_their_volumes_sum_to_the_mesh(family: str, options
     spec = getattr(bh.families, family)(dtype=torch.float64, **options)
     human = bh.HumanModel.from_spec(spec, density=1000.0)
     identity = human.bake()
-    meshes = human.part_topology.meshes(identity.rest_vertices, identity.rest_joint_translations)
+    topology = human.part_topology
+    meshes = topology.meshes(identity.rest_vertices, identity.rest_joint_translations)
     assert [part for part, (_, faces) in enumerate(meshes) if not _is_closed(faces)] == []
-    whole = PartTopology.from_part_ids(spec.faces, torch.zeros(spec.num_vertices, dtype=torch.long), num_parts=1)
+    mesh_faces = {tuple(sorted(face)) for face in spec.faces.tolist()}
+    closing = [
+        face
+        for vertex_ids, faces in zip(topology.vertex_ids, topology.faces, strict=True)
+        for face in vertex_ids[faces[(faces < vertex_ids.shape[0]).all(dim=-1)]].tolist()
+        if tuple(sorted(face)) not in mesh_faces
+    ]
+    closed = torch.cat((spec.faces, torch.tensor(closing, dtype=spec.faces.dtype).reshape(-1, 3)))
+    whole = PartTopology.from_part_ids(closed, torch.zeros(spec.num_vertices, dtype=torch.long), num_parts=1)
     ((mesh_vertices, mesh_faces),) = whole.meshes(identity.rest_vertices)
     mesh_volume = _volume(mesh_vertices, mesh_faces)
     part_volume = sum(_volume(vertices, faces) for vertices, faces in meshes)
