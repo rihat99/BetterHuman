@@ -6,7 +6,7 @@ from collections.abc import Mapping, Sequence
 
 import torch
 from better_robot.exceptions import ArgumentError, ShapeError, UnknownNameError
-from better_robot.lie import se3
+from better_robot.lie import se3, so3
 from better_robot.lie.checks import check_broadcast, check_tensor
 from better_robot.spatial import inertia_from_mass_com, inertia_of_mesh
 
@@ -79,8 +79,8 @@ def part_inertias(
     Raises :class:`~better_robot.exceptions.ShapeError` for ``part_poses`` that are neither positions nor poses or whose
     leading axes do not broadcast with those of ``vertices``, and ``DtypeMismatchError`` (or ``DeviceMismatchError``)
     for a ``part_poses`` or ``density`` on another dtype (or device) than ``vertices``.
-    All parts are integrated at once with ``inertia_of_mesh``'s signed-tetrahedron sums, each part about the mean of
-    its own points.
+    All parts are integrated at once with ``inertia_of_mesh``'s signed-tetrahedron sums, each part in world axes about
+    the mean of its own points; its frame then rotates the part's result, the same up to rounding.
     """
     check_tensor("vertices", vertices, shape=(3,))
     if part_poses.shape[-1] not in (3, 7):
@@ -103,41 +103,60 @@ def part_inertias(
         sums = sums.index_add(-2, centroid_slots, vertices.index_select(-2, centroid_ids))
         blocks.append(sums / centroid_sizes[:, None].to(dtype=vertices.dtype))
     points = torch.cat([block.expand(*batch, *block.shape[-2:]) for block in blocks], dim=-2)
-    local = _to_part_frame(part_poses.index_select(-2, point_parts), points)
 
-    # inertia_of_mesh's integrals, each face's terms summed into its part.
-    origins = local.new_zeros((*batch, topology.num_parts, 3)).index_add(-2, point_parts, local)
-    origins = origins / point_counts[:, None].to(dtype=local.dtype)
-    centered = local - origins.index_select(-2, point_parts)
-    # index_select, not centered[..., faces, :]: the backward of advanced indexing (index_put_ with accumulate) adds in
-    # a thread-dependent order on CPU once the faces of all parts make it parallel; index_select's adds in order.
-    a, b, c = centered.index_select(-2, faces.flatten()).unflatten(-2, faces.shape).unbind(dim=-2)
-    signed_face_volume = (a * torch.cross(b, c, dim=-1)).sum(dim=-1) / 6.0
-    face_sum = a + b + c
-    outer_sum = face_sum.unsqueeze(-1) * face_sum.unsqueeze(-2)
-    outer_sum = outer_sum + a.unsqueeze(-1) * a.unsqueeze(-2)
-    outer_sum = outer_sum + b.unsqueeze(-1) * b.unsqueeze(-2)
-    outer_sum = outer_sum + c.unsqueeze(-1) * c.unsqueeze(-2)
-    signed_volume = local.new_zeros((*batch, topology.num_parts)).index_add(-1, face_parts, signed_face_volume)
-    signed_first = origins.new_zeros(origins.shape).index_add(
-        -2, face_parts, signed_face_volume.unsqueeze(-1) * face_sum / 4.0
-    )
-    signed_second = local.new_zeros((*batch, topology.num_parts, 3, 3)).index_add(
-        -3, face_parts, signed_face_volume[..., None, None] * outer_sum / 20.0
+    # inertia_of_mesh's integrals in world axes, each part about the mean of its points; the part frames rotate the
+    # P results after, not the N points before.
+    origins = points.new_zeros((*batch, topology.num_parts, 3)).index_add(-2, point_parts, points)
+    origins = origins / point_counts[:, None].to(dtype=points.dtype)
+    centered = points - origins.index_select(-2, point_parts)
+    # The batch in chunks of at most 2**16 face rows, so the (B, F, 13) face terms stay in the CPU cache: on one
+    # thread, the faces of 64 SMPL bodies took 1.8 times as long in one piece as in chunks of four.
+    chunks = centered.reshape(-1, *centered.shape[-2:]).split(max(1, 2**16 // faces.shape[0]))
+    moments = torch.cat([_face_moments(chunk, faces, face_parts, topology.num_parts) for chunk in chunks])
+    moments = moments.reshape(*batch, topology.num_parts, 13)
+    signed_volume, signed_first, signed_second = (
+        moments[..., 0] / 6.0,
+        moments[..., 1:4] / 24.0,
+        moments[..., 4:] / 120.0,
     )
 
     # Fold each part's orientation, so either winding gives a physical mass and inertia.
     orientation = torch.where(signed_volume < 0.0, -torch.ones_like(signed_volume), torch.ones_like(signed_volume))
     volume = signed_volume * orientation
     com = signed_first * orientation.unsqueeze(-1) / volume.unsqueeze(-1)
-    central_second = signed_second * orientation[..., None, None] - volume[..., None, None] * (
+    central_second = signed_second.unflatten(-1, (3, 3)) * orientation[..., None, None] - volume[..., None, None] * (
         com.unsqueeze(-1) * com.unsqueeze(-2)
     )
-    eye = torch.eye(3, dtype=local.dtype, device=local.device)
+    if part_poses.shape[-1] == 7:
+        rotation = so3.to_matrix(part_poses[..., 3:])
+        central_second = rotation.mT @ central_second @ rotation
+    eye = torch.eye(3, dtype=points.dtype, device=points.device)
     inertia_per_density = central_second.diagonal(dim1=-2, dim2=-1).sum(dim=-1)[..., None, None] * eye - central_second
     return inertia_from_mass_com(
-        per_part * volume, com + origins, rotational_inertia=per_part[..., None, None] * inertia_per_density
+        per_part * volume,
+        _to_part_frame(part_poses, com + origins),
+        rotational_inertia=per_part[..., None, None] * inertia_per_density,
     )
+
+
+def _face_moments(
+    centered: torch.Tensor, faces: torch.Tensor, face_parts: torch.Tensor, num_parts: int
+) -> torch.Tensor:
+    """``(B, P, 13)``: per part, the sum over its faces of ``v6 * [1, s, (s s^T + a a^T + b b^T + c c^T).flatten()]``.
+
+    ``a, b, c`` are the corners of a face of ``faces (F, 3)`` in ``centered (B, N, 3)``, ``s = a + b + c``, ``v6`` is six
+    times the signed volume of the tetrahedron ``(0, a, b, c)`` and ``face_parts (F,)`` gives each face's part.
+    """
+    # index_select, not centered[..., faces, :]: the backward of advanced indexing (index_put_ with accumulate) adds in
+    # a thread-dependent order on CPU once the faces of all parts make it parallel; index_select's adds in order.
+    corners = centered.index_select(-2, faces.flatten()).unflatten(-2, faces.shape)
+    a, b, c = corners.unbind(dim=-2)
+    volume6 = (a * torch.cross(b, c, dim=-1)).sum(dim=-1, keepdim=True)
+    face_sum = corners.sum(dim=-2)
+    terms = torch.cat((face_sum.unsqueeze(-2), corners), dim=-2)
+    weighted = torch.cat((volume6, volume6 * face_sum, volume6 * (terms.mT @ terms).flatten(-2)), dim=-1)
+    sums = weighted.new_zeros((centered.shape[0], num_parts, 13))
+    return sums.scatter_add(-2, face_parts[:, None].expand(weighted.shape), weighted)
 
 
 def _to_part_frame(part_poses: torch.Tensor, points: torch.Tensor) -> torch.Tensor:
