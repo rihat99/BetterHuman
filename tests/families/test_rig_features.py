@@ -1,12 +1,15 @@
-"""The rigs' corrective features and MHR's dense corrective weight, against reference formulas."""
+"""The rigs' corrective features, MHR's dense corrective weight and SOMA's alignment rotation, against reference
+formulas and finite differences."""
 
 from __future__ import annotations
 
+import pytest
 import torch
 
 from better_human.families.mhr_family import _dense_weight_from_sparse
 from better_human.families.mhr_rig import _pose_feature_6d_from_euler
 from better_human.families.regressed_rig import _pose_feature_rotmat_minus_identity
+from better_human.families.soma_rig import _auto_rotation
 from tests.support.marks import FLOAT32_GRADCHECK
 
 
@@ -87,3 +90,12 @@ def test_float32_gradcheck_6d_pose_feature() -> None:
         rtol=2e-2,
         fast_mode=True,
     )
+
+
+@pytest.mark.parametrize("diagonal", [(1.0, 1.0, 1.0), (2.0, 1.0, 1.0)], ids=["isotropic", "two_equal"])
+def test_soma_alignment_gradient_is_finite_at_repeated_singular_values(diagonal: tuple[float, ...]) -> None:
+    """Newton-Schulz aligns a covariance with repeated singular values, and the gradient of its rotation matches
+    central differences (float64 gradcheck). The Kabsch branch's SVD, computed but not selected, made it all NaN."""
+    covariance = torch.diag(torch.tensor(diagonal, dtype=torch.float64)).requires_grad_()
+    torch.testing.assert_close(_auto_rotation(covariance), torch.eye(3, dtype=torch.float64))
+    assert torch.autograd.gradcheck(_auto_rotation, (covariance,))

@@ -346,7 +346,10 @@ def _auto_rotation(covariance: torch.Tensor) -> torch.Tensor:
     error = (rotation.mT @ rotation - eye).abs().amax((-2, -1))
     valid = ((torch.linalg.det(rotation) - 1.0).abs() <= 1e-2) & (error <= 1e-2)  # False for NaN too
     kabsch = ~valid | (torch.linalg.det(covariance) < 0)
-    u, _, vh = torch.linalg.svd(covariance)
+    # Every entry takes the SVD (selecting some would sync with the host). Its gradient is NaN at repeated singular
+    # values, and torch.where passes 0 * NaN, so an entry Newton-Schulz serves takes distinct singular values instead.
+    distinct = torch.diag(covariance.new_tensor((3.0, 2.0, 1.0)))
+    u, _, vh = torch.linalg.svd(torch.where(kabsch[..., None, None], covariance, distinct))
     flip = torch.linalg.det(u @ vh)[..., None, None] < 0
     u = torch.cat((u[..., :2], torch.where(flip, -u[..., 2:], u[..., 2:])), -1)
     return torch.where(kabsch[..., None, None], u @ vh, rotation)
