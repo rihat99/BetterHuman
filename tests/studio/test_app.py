@@ -26,8 +26,10 @@ from better_robot.lie import so3
 from better_robot.testing import FakeServer
 
 import better_human.studio.__main__ as command_line
+import better_human as bh
 from better_human.studio import layers as studio_layers
 from better_human.studio.app import HumanStudio
+from tests.support.random_archives import random_weight_spec
 
 
 @pytest.fixture
@@ -554,6 +556,22 @@ def test_frame_click_selects_and_syncs_editor(random_studio: HumanStudio) -> Non
     _click(studio, vertex + np.array([0.0, 0.0, 2.0]), vertex)
     assert studio.frames.active == name
     assert studio.frames.frame_dropdown.value == name
+
+
+def test_build_bodies_on_the_bodys_parts_reports_the_baked_part_masses(random_studio: HumanStudio) -> None:
+    """On the body's own segmentation, Build bodies reports each part's mass as ``HumanModel.bake`` integrates it
+    (the oracle: ``identity.model.body_inertias``), on SMPL and SMPL-X with a shape. The authored parts close at their
+    joints, which Build bodies placed at the origin: the licensed SMPL's pelvis came out 4.5 kg heavy."""
+    studio = random_studio
+    for body in (studio.session.body, bh.HumanModel.from_spec(random_weight_spec("smplx"))):
+        studio.session.load_body(body, body.spec.name)
+        studio.session.set_shape(betas=torch.linspace(-2.0, 2.0, body.spec.identity_groups["betas"]))
+        rows = studio.segment.build_bodies()
+        baked = studio.session.identity.model.body_inertias[body.part_body_ids, 0]
+        built = torch.tensor([mass for _, mass in rows[:-1]])
+        torch.testing.assert_close(
+            built, baked, rtol=1e-5, atol=1e-6, msg=lambda message: f"{body.spec.name}: {message}"
+        )
 
 
 @pytest.mark.licensed
