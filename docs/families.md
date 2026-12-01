@@ -45,8 +45,8 @@ print(spec.identity_groups, spec.stream_groups)
 ## Contact frames
 
 A contact frame is a named point on the mesh, rigid with a joint: `name -> (vertex_id, joint_name)`, where `None`
-as the joint means the vertex's strongest skinning joint. Frames become frames of the BetterRobot model, so
-Jacobians and dynamics see them. BetterHuman ships the 35 SMPL-X contact points the studio placed:
+as the joint means the joint that carries the vertex's part in `spec.parts`, on the SMPL family the vertex's strongest
+skinning joint. Frames become frames of the BetterRobot model, so Jacobians and dynamics see them. BetterHuman ships the 35 SMPL-X contact points the studio placed:
 
 ```python
 frames = bh.io.shipped_frame_set("smplx_contacts")

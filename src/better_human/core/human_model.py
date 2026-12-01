@@ -248,7 +248,7 @@ class Identity:
         entries = tuple((name, type(vertex), vertex, joint) for name, (vertex, joint) in frames.items())
         key = (entries, torch.is_grad_enabled())
         if key not in self._frame_placements:
-            parents = _resolve_parents(frames, spec.joint_names, spec.parts.ids)
+            parents = _resolve_parents(frames, spec.joint_names, spec.parts)
             vertices = [int(vertex) for vertex, _ in frames.values()]
             local = _frame_local_placements(
                 self.rest_vertices, self.rest_joint_translations, spec.faces, vertices, parents
@@ -412,7 +412,7 @@ def _attach(
 ) -> tuple[Model, ContactFrames]:
     """The model with the contact frames of ``source`` attached, and the frames resolved against it."""
     entries = dict(source)
-    parents = _resolve_parents(entries, spec.joint_names, spec.parts.ids)
+    parents = _resolve_parents(entries, spec.joint_names, spec.parts)
     vertex_ids = tuple(int(vertex) for vertex, _ in entries.values())
     placements = _frame_local_placements(
         bake.rest_vertices, bake.rest_joint_translations, spec.faces, vertex_ids, parents
