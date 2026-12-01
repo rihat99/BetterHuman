@@ -58,7 +58,7 @@ appears outside a rule's heading on a contracts page.
 | principle 7.8, citations resolve; tracked text gives reasons, not plan or review codes | `tests/contract/test_citations.py` |
 | principles 9.1, 9.2, 9.3 and 9.6, one repository layout: the standard top-level entries, a `tests/` folder per package, no tracked symlink or file over 1 MiB, no ghost directory | `tests/contract/test_repository_layout.py` |
 | principles 10.1, 10.2 and 10.3, the agent files: one `CLAUDE.md` of at most 200 lines, a nested one of at most 60, a one-line `AGENTS.md`, no capitals for emphasis, the shared `.claude/` files tracked | `tests/contract/test_agent_files.py` |
-| principles 1.5, 5.6 and 11.6, caches: `HumanState._memo` and `Identity._frame_placements` only, each owned by one function of its class and keyed by the grad mode | `tests/contract/test_caches.py` |
+| principles 1.5, 5.6 and 11.6, caches: `HumanState._memo` and `Identity._frame_placements`, keyed by the grad mode, and `PartTopology._tables`, the parts' integer index tables, only, each owned by one function of its class | `tests/contract/test_caches.py` |
 
 Every test module under `tests/contract/` is in one of the two tables (`tests/docs/test_contract_matrix.py` checks
 it).

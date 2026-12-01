@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from collections import Counter
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import final
 
 import torch
@@ -34,6 +34,9 @@ class PartTopology:
     cap_joint_ids: tuple[torch.Tensor, ...]
     cap_centroid_ids: tuple[tuple[torch.Tensor, ...], ...]
     faces: tuple[torch.Tensor, ...]
+    # init=False: _flat_tables fills it on first use, so every bake reuses one set of index tables;
+    # dataclasses.replace starts it empty.
+    _tables: dict[str, tuple[torch.Tensor, ...]] = field(default_factory=dict, init=False, repr=False)
 
     @property
     def num_parts(self) -> int:
@@ -213,9 +216,11 @@ class PartTopology:
         vertices ``centroid_ids (M,)`` whose ``centroid_slots (M,)`` entry is ``c``. ``point_parts (N,)`` and
         ``point_counts (P,)`` give each point's part and each part's number of points; ``faces (F, 3)`` index the
         points and ``face_parts (F,)`` gives each face's part. Returns ``(mesh_ids, cap_ids, centroid_ids,
-        centroid_slots, centroid_sizes, point_parts, point_counts, faces, face_parts)``, made by device operations
-        only: no host sync and no copy from the host.
+        centroid_slots, centroid_sizes, point_parts, point_counts, faces, face_parts)``, made on the first call by
+        device operations only (no host sync, no copy from the host) and kept in ``_tables``.
         """
+        if self._tables:
+            return self._tables["flat"]
         device = self.faces[0].device
         mesh_counts = [ids.shape[0] for ids in self.vertex_ids]
         cap_counts = [ids.shape[0] for ids in self.cap_joint_ids]
@@ -237,7 +242,7 @@ class PartTopology:
         centroid_sets = [ids for sets in self.cap_centroid_ids for ids in sets]
         centroid_slots = _labels([ids.shape[0] for ids in centroid_sets], device)
         point_parts = torch.cat([_labels(counts, device) for counts in (mesh_counts, cap_counts, centroid_counts)])
-        return (
+        self._tables["flat"] = (
             torch.cat(self.vertex_ids),
             torch.cat(self.cap_joint_ids),
             torch.cat([torch.empty(0, dtype=torch.long, device=device), *centroid_sets]),
@@ -248,6 +253,7 @@ class PartTopology:
             torch.cat(faces),
             _labels([local.shape[0] for local in self.faces], device),
         )
+        return self._tables["flat"]
 
 
 def _labels(counts: Sequence[int], device: torch.device) -> torch.Tensor:
