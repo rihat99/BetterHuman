@@ -572,6 +572,26 @@ def test_a_reset_that_removes_the_paint_target_leaves_painting_unassigned(random
     assert bool((studio.session.part_ids[:10] == -1).all())
 
 
+def test_apply_density_keeps_the_shape_on_the_sliders_and_the_segmentation(random_studio: HumanStudio) -> None:
+    """Apply density reloads the body at the new density with the shape the sliders show, the painted parts and the
+    pose. The reload baked the zero shape under sliders that still showed the old one, and put the skinning parts
+    back. Oracle for the mass: the same shape baked by a body loaded at 1000 kg/m^3."""
+    studio, session = random_studio, random_studio.session
+    _control(studio, "betas[0]").value = 1.5
+    _control(studio, "betas[0]").fire()
+    studio.segment.add_part("blob")
+    studio.segment.assign(np.arange(200))
+    names, part_ids, vertices = session.part_names, session.part_ids.clone(), session.vertices.clone()
+    _control(studio, "Density table").value = "uniform 1000 kg/m^3"
+    _control(studio, "Apply density").fire()
+    assert session.body.density.tolist() == 1000.0
+    assert session.shape["betas"][0].item() == 1.5 == _control(studio, "betas[0]").value
+    assert session.part_names == names and torch.equal(session.part_ids, part_ids)
+    torch.testing.assert_close(session.vertices, vertices, rtol=0, atol=0)
+    expected = bh.HumanModel.from_spec(session.body.spec, density=1000.0).bake(betas=session.shape["betas"])
+    assert session.total_mass == pytest.approx(float(expected.model.body_inertias[..., 0].sum()), rel=1e-6)
+
+
 def test_build_bodies_on_the_bodys_parts_reports_the_baked_part_masses(random_studio: HumanStudio) -> None:
     """On the body's own segmentation, Build bodies reports each part's mass as ``HumanModel.bake`` integrates it
     (the oracle: ``identity.model.body_inertias``), on SMPL and SMPL-X with a shape. The authored parts close at their
