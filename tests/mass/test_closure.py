@@ -7,9 +7,9 @@ Each tolerance bounds the measured residual, whose cause is:
   leave a 2.6 mL sliver in no part; measured -7.06e-5.
 - SMPL-H, parts from part ids: at the hands two junction polygons, and five runs whose neighbour cuts the seam at
   another vertex (where a third part touches it at one vertex), do not cancel: +3.7e-4 and -3.8e-4, net -4.1e-6.
-- SMPL-X: head and jaw cap the mouth, a mesh hole, with two runs and a chord; the mesh caps it with one fan:
-  +2.18e-4 and -2.34e-4, net -1.7e-5.
-- Without hands and face every junction polygon is shared, so the sum is exact up to rounding.
+- SMPL-X, authored parts: every cap is shared, so only the mouth, a mesh hole, differs. The jaw closes it with a fan
+  from one corner, the mesh with a fan about its centroid: -1.3 mL, -1.73e-5, with or without hands and face.
+- SMPL-H without hands: every junction polygon is shared, so the sum is exact up to rounding.
 """
 
 from __future__ import annotations
@@ -42,8 +42,8 @@ def _is_closed(faces: torch.Tensor) -> bool:
         ("smplh", {}, 1e-5),
         ("smplh", {"hands": False}, 1e-12),
         ("smplx", {}, 3e-5),
-        ("smplx", {"face": False}, 1e-12),
-        ("smplx", {"hands": False, "face": False}, 1e-12),
+        ("smplx", {"face": False}, 3e-5),
+        ("smplx", {"hands": False, "face": False}, 3e-5),
     ],
     ids=["smpl", "smplh", "smplh-no-hands", "smplx", "smplx-no-face", "smplx-no-hands-no-face"],
 )
