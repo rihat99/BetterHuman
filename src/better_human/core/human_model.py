@@ -2,12 +2,13 @@
 
 All three are frozen and compare by identity (``eq=False``): they hold tensors, whose ``==`` is elementwise. Their
 mapping fields are read-only copies (``MappingProxyType``).
-``HumanState`` computes its outputs on first use and keeps them in ``_memo``, keyed by the output and the grad mode
-(``"<key>/<torch.is_grad_enabled()>"``): ``joint_transforms``, ``skin_affines``, ``corrective_features``,
-``vertices``. A value computed under ``no_grad`` never serves a grad-enabled caller. ``Identity`` keeps the
-contact-frame placements of each frame set in ``_frame_placements``, keyed by the frames as given and the grad mode, so
-every pose of the identity reuses them (``HumanState.contact_frame_poses``). Each memo is read and written only by its
-own class.
+``HumanState`` computes its outputs on first use and keeps them in ``_memo``, keyed by the output, the inference mode
+and the grad mode (``"<key>/<torch.is_inference_mode_enabled()>/<torch.is_grad_enabled()>"``): ``joint_transforms``,
+``skin_affines``, ``corrective_features``, ``vertices``. A value computed under ``no_grad`` never serves a grad-enabled
+caller, and an inference tensor never serves a caller outside ``inference_mode``. ``Identity`` keeps the contact-frame
+placements of each frame set in ``_frame_placements``, keyed by the frames as given and the same two modes, so every
+pose of the identity reuses them (``HumanState.contact_frame_poses``). Each memo is read and written only by its own
+class.
 """
 
 from __future__ import annotations
@@ -241,12 +242,13 @@ class Identity:
 
     def _contact_placements(self, frames: Mapping[str, tuple[int, str | None]]) -> tuple[torch.Tensor, torch.Tensor]:
         """``(joints (N,), placements (I..., N, 7))`` of ``frames``: the model joint carrying each frame and its placement
-        in that joint, checked and computed once per frame set and grad mode (``HumanState.contact_frame_poses``)."""
+        in that joint, checked and computed once per frame set, grad mode and inference mode
+        (``HumanState.contact_frame_poses``)."""
         spec = self.human.spec
         # A pose update reuses the placements: the rest mesh, the parents and the check depend on the frames alone. The
         # key holds each vertex id's type, so an entry the check would refuse never matches a checked one.
         entries = tuple((name, type(vertex), vertex, joint) for name, (vertex, joint) in frames.items())
-        key = (entries, torch.is_grad_enabled())
+        key = (entries, torch.is_grad_enabled(), torch.is_inference_mode_enabled())
         if key not in self._frame_placements:
             parents = _resolve_parents(frames, spec.joint_names, spec.parts)
             vertices = [int(vertex) for vertex, _ in frames.values()]
@@ -390,7 +392,7 @@ class HumanState:
         return se3.compose(self.kinematics.joint_poses.index_select(-2, joints), local)
 
     def _memoised(self, key: str, compute: Callable[[], torch.Tensor]) -> torch.Tensor:
-        key = f"{key}/{torch.is_grad_enabled()}"
+        key = f"{key}/{torch.is_inference_mode_enabled()}/{torch.is_grad_enabled()}"
         if key not in self._memo:
             self._memo[key] = compute()
         return self._memo[key]
