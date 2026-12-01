@@ -109,9 +109,13 @@ def part_inertias(
     origins = points.new_zeros((*batch, topology.num_parts, 3)).index_add(-2, point_parts, points)
     origins = origins / point_counts[:, None].to(dtype=points.dtype)
     centered = points - origins.index_select(-2, point_parts)
-    # The batch in chunks of at most 2**16 face rows, so the (B, F, 13) face terms stay in the CPU cache: on one
-    # thread, the faces of 64 SMPL bodies took 1.8 times as long in one piece as in chunks of four.
-    chunks = centered.reshape(-1, *centered.shape[-2:]).split(max(1, 2**16 // faces.shape[0]))
+    # On CPU the batch runs in chunks of about 2**17 face rows per thread, so each thread's face terms stay in its
+    # cache: on one thread the faces of 64 SMPL bodies took 2.8 times as long in one piece as in chunks of eight, and on
+    # 192 threads the faces of 64 MHR bodies took twice as long in chunks of three as in one piece. On CUDA each chunk
+    # costs its own kernel launches, so the batch is one piece.
+    flat = centered.reshape(-1, *centered.shape[-2:])
+    rows = 2**17 * torch.get_num_threads()
+    chunks = flat.split(max(1, rows // faces.shape[0])) if flat.device.type == "cpu" else (flat,)
     moments = torch.cat([_face_moments(chunk, faces, face_parts, topology.num_parts) for chunk in chunks])
     moments = moments.reshape(*batch, topology.num_parts, 13)
     signed_volume, signed_first, signed_second = (
@@ -147,16 +151,22 @@ def _face_moments(
     ``a, b, c`` are the corners of a face of ``faces (F, 3)`` in ``centered (B, N, 3)``, ``s = a + b + c``, ``v6`` is six
     times the signed volume of the tetrahedron ``(0, a, b, c)`` and ``face_parts (F,)`` gives each face's part.
     """
-    # index_select, not centered[..., faces, :]: the backward of advanced indexing (index_put_ with accumulate) adds in
-    # a thread-dependent order on CPU once the faces of all parts make it parallel; index_select's adds in order.
-    corners = centered.index_select(-2, faces.flatten()).unflatten(-2, faces.shape)
+    # Coordinates before faces, so every elementwise operation runs along the F contiguous faces; a batched 3x4 matmul
+    # for the second moments took 3.6 times as long on CUDA (64 MHR bodies) and 1.2 times as long on one CPU thread (64
+    # SMPL bodies in chunks).
+    # gather, not advanced indexing: the backward of advanced indexing (index_put_ with accumulate) adds in a
+    # thread-dependent order on CPU once the faces of all parts make it parallel; gather's (scatter_add) adds in order.
+    # Not index_select either, which took 18 times as long along the last axis (one CPU thread, one SMPL body).
+    corner_ids = faces.mT.flatten().expand(centered.shape[0], 3, -1)
+    corners = centered.mT.gather(-1, corner_ids).unflatten(-1, (3, faces.shape[0]))  # (B, 3, 3, F)
     a, b, c = corners.unbind(dim=-2)
-    volume6 = (a * torch.cross(b, c, dim=-1)).sum(dim=-1, keepdim=True)
+    volume6 = (a * torch.cross(b, c, dim=-2)).sum(dim=-2, keepdim=True)
     face_sum = corners.sum(dim=-2)
-    terms = torch.cat((face_sum.unsqueeze(-2), corners), dim=-2)
-    weighted = torch.cat((volume6, volume6 * face_sum, volume6 * (terms.mT @ terms).flatten(-2)), dim=-1)
-    sums = weighted.new_zeros((centered.shape[0], num_parts, 13))
-    return sums.scatter_add(-2, face_parts[:, None].expand(weighted.shape), weighted)
+    terms = torch.cat((face_sum.unsqueeze(-2), corners), dim=-2)  # (B, 3, 4, F)
+    second = (terms.unsqueeze(-3) * terms.unsqueeze(-4)).sum(dim=-2).flatten(-3, -2)
+    weighted = torch.cat((volume6, volume6 * face_sum, volume6 * second), dim=-2)  # (B, 13, F)
+    sums = weighted.new_zeros((centered.shape[0], 13, num_parts))
+    return sums.scatter_add(-1, face_parts.expand(weighted.shape), weighted).mT
 
 
 def _to_part_frame(part_poses: torch.Tensor, points: torch.Tensor) -> torch.Tensor:
