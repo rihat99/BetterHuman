@@ -79,9 +79,8 @@ tolerance, a counter threshold, a golden) changes only in a commit of its own th
 - No `to` method: dtype and device are chosen at load, and a tensor in another dtype raises
   (`tests/contract/test_dtype_device.py`); no mutable public dataclass, and none that holds tensors compares by
   value (`tests/contract/test_frozen.py`).
-- No cache beyond `HumanState._memo`, `Identity._frame_placements` and `PartTopology._tables`, each reached by
-  one function of its class, and no `functools` cache outside the reasoned `FUNCTOOLS_CACHES`
-  (`tests/contract/test_caches.py`).
+- No cache beyond `HumanState._memo` and `Identity._frame_placements`, each reached by one function of
+  its class, and no `functools` cache outside the reasoned `FUNCTOOLS_CACHES` (`tests/contract/test_caches.py`).
 - No public function, constructor (dataclass fields included), method, class method or static method with more
   than two positional parameters, a `*args` counting as three, beyond the counted sites of
   `tests/contract/ratchets/positional_parameters.json` (`tests/contract/test_keyword_only.py`); no public function

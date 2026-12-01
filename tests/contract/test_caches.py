@@ -1,10 +1,8 @@
 """The declared caches and no other (principles 5.6 and 11.6).
 
-``HumanState._memo`` (a state's outputs), ``Identity._frame_placements`` (an identity's contact-frame placements) and
-``PartTopology._tables`` (the parts' index tables) are the only caches: all are ``init=False``, so
-``dataclasses.replace`` starts them empty, and each is reached by one function. The first two key by the grad mode,
-so a value made under ``no_grad`` never serves a differentiable call; the third holds integer tables, which no grad
-mode changes.
+``HumanState._memo`` (a state's outputs) and ``Identity._frame_placements`` (an identity's contact-frame placements)
+are the only caches: both are ``init=False``, so ``dataclasses.replace`` starts them empty, each is reached by one
+function, and each key carries the grad mode, so a value made under ``no_grad`` never serves a differentiable call.
 A new cache fails here: a dataclass field with ``init=False``, a module-level empty container, a ``functools`` cache
 outside ``FUNCTOOLS_CACHES`` (each entry with its reason; none today), or a declared cache reached from another
 function.
@@ -27,7 +25,6 @@ HUMAN_MODEL = "src/better_human/core/human_model.py"
 CACHES = {
     "Identity._frame_placements": (HUMAN_MODEL, "_contact_placements"),
     "HumanState._memo": (HUMAN_MODEL, "_memoised"),
-    "PartTopology._tables": ("src/better_human/mass/topology.py", "_flat_tables"),
 }
 FUNCTOOLS_CACHE_NAMES = {"cache", "lru_cache", "cached_property"}
 FUNCTOOLS_CACHES: dict[str, str] = {}
