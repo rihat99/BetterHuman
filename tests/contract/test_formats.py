@@ -181,6 +181,15 @@ def test_a_format_without_its_version_is_refused() -> None:
         check_format({"format": FRAME_SET, "frames": {}}, format=FRAME_SET, version=LATEST[FRAME_SET])
 
 
+@pytest.mark.parametrize("format", [FRAME_SET, SEGMENTATION_FORMAT])
+def test_a_file_that_names_its_format_at_version_0_is_refused(format: str) -> None:
+    """Version 0 is the file without a header, so a header that says 0 is malformed. Such a file was migrated as a
+    version-0 one: its header became a frame, or a part, of the result."""
+    fields = {"format": format, "format_version": 0, "pelvis": [1, 2]}
+    with pytest.raises(FormatError, match=rf"f\.json: a {format} file that names its format is format_version 1 or"):
+        upgrade(fields, format=format, source="f.json")
+
+
 @pytest.mark.parametrize("version", ["1", 1.0, None, True])
 def test_a_version_that_is_not_an_integer_is_refused(version: object) -> None:
     with pytest.raises(FormatError, match=rf"format_version {version!r} is not an integer\. Write the file"):

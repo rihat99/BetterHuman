@@ -48,7 +48,7 @@ class FormatError(BetterRobotError, ValueError):
 
 
 def check_format(data: Mapping[str, Any], *, format: str, version: int, source: str = "<mapping>") -> None:
-    """Raise :class:`FormatError` unless ``data`` names ``format`` at ``format_version`` ``version`` or earlier.
+    """Raise :class:`FormatError` unless ``data`` names ``format`` at a ``format_version`` from 1 to ``version``.
 
     :param data: the fields of one file; ``data["format"]`` and ``data["format_version"]`` are read.
     :param format: the format the reader expects, e.g. ``"better_human.mhr"``.
@@ -65,6 +65,12 @@ def check_format(data: Mapping[str, Any], *, format: str, version: int, source: 
         fix = _fix(format, "write it with this version's writer or converter").capitalize()
         raise FormatError(f"{source}: a {format} file without format_version. {fix}.")
     found_version = _version(data, format=format, source=source)
+    if found_version < 1:
+        fix = _fix(format, "write it with this version's writer or converter").capitalize()
+        raise FormatError(
+            f"{source}: a {format} file that names its format is format_version 1 or later, got {found_version}; "
+            f"version 0 is the file without a header. {fix}."
+        )
     if found_version > version:
         raise FormatError(
             f"{source}: {format} format_version {found_version} is later than {version}, the latest this BetterHuman "
