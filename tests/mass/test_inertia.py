@@ -161,6 +161,24 @@ def test_all_parts_at_once_match_each_part_integrated_alone(family: str) -> None
         torch.testing.assert_close(actual, expected, rtol=1e-12, atol=1e-14)
 
 
+def test_a_part_without_faces_raises_a_shape_error() -> None:
+    """Unchecked too: a part without faces integrated to NaN, and a topology without any face raised a builtin
+    ``ZeroDivisionError``."""
+    human = bh.HumanModel.from_spec(random_weight_spec("smpl", dtype=torch.float64), density=1000.0)
+    identity = human.bake()
+    topology = human.part_topology
+    joints = identity.rest_joint_translations[human.spec.parts.joints, :]
+    no_faces = topology.faces[0][:0]
+    for faces, empty in (((no_faces, *topology.faces[1:]), r"\[0\] "), ((no_faces,) * 24, r"\[0, 1, 2, ")):
+        with pytest.raises(ShapeError, match=rf"part_inertias: part\(s\) {empty}"):
+            part_inertias(
+                identity.rest_vertices,
+                joints,
+                topology=replace(topology, faces=faces),
+                density=torch.tensor(1000.0, dtype=torch.float64),
+            )
+
+
 @pytest.mark.licensed
 def test_uniform_density_opt_out_and_per_part_density(mass_body: bh.HumanModel) -> None:
     assert mass_body.part_topology is not None

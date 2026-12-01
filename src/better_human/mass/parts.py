@@ -77,8 +77,8 @@ def part_inertias(
         density that is not finite and positive, or a degenerate part. ``HumanModel.from_spec`` checks once; bakes
         integrate unchecked.
     Raises :class:`~better_robot.exceptions.ShapeError` for ``part_poses`` that are neither positions nor poses or whose
-    leading axes do not broadcast with those of ``vertices``, and ``DtypeMismatchError`` (or ``DeviceMismatchError``)
-    for a ``part_poses`` or ``density`` on another dtype (or device) than ``vertices``.
+    leading axes do not broadcast with those of ``vertices``, or a part without faces, and ``DtypeMismatchError`` (or
+    ``DeviceMismatchError``) for a ``part_poses`` or ``density`` on another dtype (or device) than ``vertices``.
     All parts are integrated at once with ``inertia_of_mesh``'s signed-tetrahedron sums, each part in world axes about
     the mean of its own points; its frame then rotates the part's result, the same up to rounding.
     """
@@ -88,6 +88,9 @@ def part_inertias(
     for name, value in (("part_poses", part_poses), ("density", density)):
         check_tensor(name, value, shape=(), dtype=vertices.dtype, device=vertices.device, owner="vertices")
     batch = check_broadcast(vertices=vertices.shape[:-2], part_poses=part_poses.shape[:-2])
+    empty = [part for part, faces in enumerate(topology.faces) if faces.shape[0] == 0]
+    if empty:
+        raise ShapeError(f"part_inertias: part(s) {empty} have no faces; a part is a closed mesh of one or more faces")
     per_part = density.broadcast_to((topology.num_parts,))
     positions = part_poses[..., :3]
     if check_mesh:
@@ -110,14 +113,14 @@ def part_inertias(
     origins = _sum_into_parts(points.mT, point_parts, topology.num_parts).mT
     origins = origins / point_counts[:, None].to(dtype=points.dtype)
     centered = points - origins.index_select(-2, point_parts)
-    # On CPU the batch runs in chunks of about 2**17 face rows per thread, so each thread's face terms stay in its
-    # cache: on one thread the faces of 64 SMPL bodies took 2.8 times as long in one piece as in chunks of eight, and on
-    # 192 threads the faces of 64 MHR bodies took twice as long in chunks of three as in one piece. On CUDA each chunk
-    # costs its own kernel launches, so the batch is one piece, and so it is under torch.compile, whose fused kernels
-    # keep no such temporaries (and which breaks its graph at torch.get_num_threads).
+    # On CPU the batch runs in chunks of 2**17 face rows, whatever the thread count, so a chunk's temporaries stay
+    # small enough for the allocator to keep them for the next chunk: in one piece they come fresh from the system on
+    # every call, and on one thread their page faults made the faces of 64 SMPL-X bodies take 3 times as long. On CUDA
+    # each chunk costs its own kernel launches, so the batch is one piece, and so it is under torch.compile, whose fused
+    # kernels keep no such temporaries and whose graph would grow with the chunks.
     flat = centered.reshape(-1, *centered.shape[-2:])
     chunked = flat.device.type == "cpu" and not torch.compiler.is_compiling()
-    chunks = flat.split(max(1, 2**17 * torch.get_num_threads() // faces.shape[0])) if chunked else (flat,)
+    chunks = flat.split(max(1, 2**17 // faces.shape[0])) if chunked else (flat,)
     moments = torch.cat([_face_moments(chunk, faces, face_parts, topology.num_parts) for chunk in chunks])
     moments = moments.reshape(*batch, topology.num_parts, 13)
     signed_volume, signed_first, signed_second = (
@@ -164,8 +167,12 @@ def _face_moments(
     a, b, c = corners.unbind(dim=-2)
     volume6 = (a * torch.cross(b, c, dim=-2)).sum(dim=-2, keepdim=True)
     face_sum = corners.sum(dim=-2)
-    terms = torch.cat((face_sum.unsqueeze(-2), corners), dim=-2)  # (B, 3, 4, F)
-    second = (terms.unsqueeze(-3) * terms.unsqueeze(-4)).sum(dim=-2).flatten(-3, -2)
+    # s s^T + a a^T + b b^T + c c^T is the sum over the corners k of k (k + s)^T: a (3, 3, 3) product, not the (3, 3, 4)
+    # one of the four terms. On CPU it took 17 % less memory for 1024 SMPL-X bodies in one piece (as on CUDA) and 22 %
+    # less time for the gradient of 64 on one thread. Its six entries alone took fewer bytes but more operations, which
+    # made 1024 bodies on 192 threads slower than the per-part integration.
+    shifted = corners + face_sum.unsqueeze(-2)
+    second = (corners.unsqueeze(-3) * shifted.unsqueeze(-4)).sum(dim=-2).flatten(-3, -2)
     weighted = torch.cat((volume6, volume6 * face_sum, volume6 * second), dim=-2)  # (B, 13, F)
     return _sum_into_parts(weighted, face_parts, num_parts).mT
 
