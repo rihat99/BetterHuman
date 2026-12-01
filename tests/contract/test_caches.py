@@ -15,6 +15,7 @@ import ast
 import dataclasses
 from pathlib import Path
 
+import pytest
 import torch
 
 import better_human as bh
@@ -194,3 +195,18 @@ def test_an_inference_tensor_never_serves_a_call_outside_inference_mode() -> Non
     assert not any(value.is_inference() for value in (vertices, skin_affines, placements))
     weights = torch.ones(3, dtype=vertices.dtype, requires_grad=True)
     (vertices * weights).sum().backward()
+
+
+# The placements' model check (BetterRobot's joint order) calls heapq, which Dynamo warns about and runs eagerly.
+@pytest.mark.slow
+@pytest.mark.filterwarnings("ignore:Dynamo does not know how to trace the builtin `_heapq.heapify")
+def test_a_compiled_call_never_stores_placements() -> None:
+    """Dynamo cannot trace the inference-mode check, so a compiled call inside ``inference_mode`` stored its inference
+    tensors under the key of a call outside it, and a later eager ``no_grad`` read got them."""
+    state = _state(grad=False)
+    compiled = torch.compile(lambda state: state.contact_frame_poses(FRAMES), backend="eager")
+    with torch.inference_mode():
+        assert compiled(state).is_inference()
+    assert state.identity._frame_placements == {}
+    with torch.no_grad():
+        assert not state.identity._contact_placements(FRAMES)[1].is_inference()
