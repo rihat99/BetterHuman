@@ -119,8 +119,11 @@ def part_inertias(
     # small enough for the allocator to keep a chunk's temporaries for the next chunk; in one piece they come fresh
     # from the system on every call, and on one thread their page faults made the faces of 64 SMPL-X bodies take 3
     # times as long. On CUDA, 2**19: in one piece the forward of 1024 SMPL-X bodies peaked at 5.8 GB, and smaller
-    # chunks cost more kernel launches than they save. Under torch.compile the batch is one piece: its fused kernels
-    # keep no such temporaries, and its graph would grow with the chunks.
+    # chunks cost more kernel launches than they save. Under torch.compile the batch is one piece, which costs memory:
+    # inductor's forward of 1024 SMPL bodies on CUDA peaked at 1344 MiB against 385 MiB in eager chunks (3039 against
+    # 1806 MiB with the backward). Chunks there peaked at 553 MiB, but their count is a guard on the batch size: a
+    # dynamic batch compiled again at each new count, and the counter row bake_forward_dempster/smpl/B1 rose from 1 to
+    # 2 recompiles.
     flat = centered.reshape(-1, *centered.shape[-2:])
     rows = 2**17 if flat.device.type == "cpu" else 2**19
     chunks = (flat,) if torch.compiler.is_compiling() else flat.split(max(1, rows // faces.shape[0]))
