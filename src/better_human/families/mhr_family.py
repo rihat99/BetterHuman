@@ -1,9 +1,10 @@
-"""MHR (Momentum Human Rig) family loader.
+"""Loader of the MHR family (Momentum Human Rig).
 
-``mhr(...)`` returns a :class:`~better_human.FamilySpec` with an :class:`MHRRig`. Its identity group
-``identity`` takes the 45 upstream ``identity_coeffs``; ``proportions`` (a zero mesh basis) carries the 73 proportion
-parameters to the rig. Upstream ``model_parameters`` enter through ``better_human.from_classic`` with an
-:class:`~better_human.families.MHRClassic`.
+`mhr(...)` returns a `better_human.FamilySpec` with an `MHRRig`. Its identity group
+`identity` takes the 45 upstream `identity_coeffs`. The group `proportions`, a zero
+mesh basis, carries the 73 proportion parameters to the rig. Upstream
+`model_parameters` enter through `better_human.from_classic` with an
+`better_human.families.MHRClassic`.
 """
 
 from __future__ import annotations
@@ -26,9 +27,11 @@ from .classic import MHRFormat
 from .mhr_rig import MHRRig
 
 LODS = tuple(range(7))
-#: The density category of each part, by its joint. The categories are SMPL's part names, each
-#: named after the joint at its proximal end, so a part takes the SMPL part that covers the same body segment; the one
-#: spine part (c_spine0 to c_spine3) takes the lowest, spine1, and the hand part (wrist_twist) the palm, wrist.
+
+# The density category of each part, by its joint. The categories are SMPL's part
+# names, each named after the joint at its proximal end, so a part takes the SMPL part
+# that covers the same body segment. The one spine part (c_spine0 to c_spine3) takes
+# the lowest, spine1, and the hand part (wrist_twist) takes the palm, wrist.
 _DENSITY_CATEGORIES = {
     "root": "pelvis",
     "c_spine0": "spine1",
@@ -60,17 +63,35 @@ def mhr(
     dtype: torch.dtype = torch.float32,
     device: torch.device | str | None = None,
 ) -> FamilySpec:
-    """The MHR spec of ``MHR/converted/mhr_lod{lod}.npz`` (``tools/convert/mhr``): 127 joints, ``identity (V, 3, 45)``.
+    """Load the MHR spec of one level of detail from a converted archive.
 
-    ``proportions (V, 3, 73)`` is a zero mesh basis whose values reach the rig. ``expression=False`` drops the
-    ``expression (V, 3, 72)`` stream, ``correctives=False`` the pose-corrective MLP. The spec is built
-    once in ``dtype`` on ``device``.
+    The default archive is `MHR/converted/mhr_lod{lod}.npz` under
+    `$BETTERHUMAN_MODELS_DIR`, written by `tools/convert/mhr`. The spec has 127 joints
+    and the identity basis `identity` (V, 3, 45). The basis `proportions` (V, 3, 73)
+    is zero on the mesh, and its values reach the rig. The spec is built once in
+    `dtype` on `device`.
+
+    Args:
+        path: The archive, or None for the default archive of `lod`.
+        lod: The level of detail, 0 to 6.
+        expression: False drops the stream `expression` (V, 3, 72).
+        correctives: False drops the pose-corrective MLP.
+        dtype: float32 or float64.
+        device: The device of the spec, the CPU when None.
+
+    Raises:
+        ArgumentError: A `lod` that is not an int in `LODS`, or a flag that is not a
+            bool.
+        DtypeMismatchError: A `dtype` that is not float32 or float64.
+        FormatError: An archive that holds another `lod`, or whose segmentation,
+            density categories or sparse corrective layer do not fit the loader.
     """
     if not isinstance(lod, int) or isinstance(lod, bool) or lod not in LODS:
         raise ArgumentError(f"lod must be one of {LODS}, got {lod!r}")
     check_flags(expression=expression, correctives=correctives)
     check_dtype(dtype)
     device = torch.device("cpu" if device is None else device)
+
     excluded = set() if correctives else set(MHR_CORRECTIVE_FIELDS)
     if not expression:
         excluded.add("expression_basis")
@@ -78,12 +99,14 @@ def mhr(
     arrays = load_model_npz(path, MHR_SCHEMA, exclude_fields=excluded)
     if int(arrays["lod"]) != lod:
         raise FormatError(
-            f"the MHR archive holds lod {int(arrays['lod'])}, expected lod {lod}; pass lod= or its path"
+            f"the MHR archive holds lod {int(arrays['lod'])}, expected lod {lod}; "
+            "pass lod= or its path"
         )
 
     def floats(name: str) -> torch.Tensor:
         return arrays[name].to(device=device, dtype=dtype)
 
+    # The archive stores the corrective's first layer sparse, with a mask.
     corrective = None
     if correctives:
         first_layer = _dense_weight_from_sparse(
@@ -92,11 +115,10 @@ def mhr(
             arrays["corrective_first_layer_mask"].to(device),
         )
         corrective = MLPCorrective(first_layer, floats("corrective_output_weights"))
-    # Parts: the segmentation groups but ``zero_weight``; a vertex joins the group of its strongest skin joint.
-    skin_weights, skin_indices = (
-        floats("skin_weights"),
-        arrays["skin_indices"].to(device),
-    )
+
+    # Parts: the segmentation groups but `zero_weight`, each of which must hold a joint.
+    skin_weights = floats("skin_weights")
+    skin_indices = arrays["skin_indices"].to(device)
     kept = [
         group
         for group, name in enumerate(arrays["segmentation_group_names"])
@@ -107,6 +129,9 @@ def mhr(
         raise FormatError(
             "every MHR segmentation group but zero_weight must contain a joint"
         )
+
+    # A vertex joins the part of its strongest skin joint. The joints of `zero_weight`
+    # map to -1, which no vertex may reach.
     joint_parts = torch.tensor(
         [kept.index(group) if group in kept else -1 for group in joint_groups],
         device=device,
@@ -114,9 +139,13 @@ def mhr(
     part_ids = joint_parts[segment_vertices(skin_weights, skin_indices)]
     if bool((part_ids < 0).any()):
         raise FormatError("MHR positive skin weights unexpectedly map to zero_weight")
+
     rig = MHRRig.from_arrays(arrays, dtype=dtype, device=device)
     template = floats("template_vertices")
     joint_names = tuple(str(name) for name in arrays["joint_names"])
+
+    # Each part is named by the first joint of its group, whose name picks the density
+    # category.
     part_joints = tuple(joint_groups.index(group) for group in kept)
     density_tables = shipped_density_tables()
     try:
@@ -128,6 +157,7 @@ def mhr(
             f"{path}: the part of joint {error.args[0]!r} has no MHR density category; "
             "pass an archive tools/convert/mhr wrote from MHR"
         ) from None
+
     return FamilySpec(
         name="mhr",
         template_vertices=template,
@@ -158,7 +188,21 @@ def _dense_weight_from_sparse(
     sparse_values: torch.Tensor,
     sparse_mask: torch.Tensor,
 ) -> torch.Tensor:
-    """Bake coordinate-list values into one immutable dense weight matrix."""
+    """Bake coordinate-list values into one immutable dense weight matrix.
+
+    Args:
+        sparse_indices: (2, K) int64 row and column of each value.
+        sparse_values: (K,) values.
+        sparse_mask: (H, P) bool mask whose nonzero entries are exactly
+            `sparse_indices`.
+
+    Returns:
+        (H, P) dense weight matrix, zero outside the mask.
+
+    Raises:
+        FormatError: Inputs of another dtype or shape, or indices that do not match
+            the mask.
+    """
     if (
         sparse_indices.dtype != torch.long
         or sparse_indices.ndim != 2
@@ -171,6 +215,7 @@ def _dense_weight_from_sparse(
         raise FormatError("sparse_mask must be a bool tensor with shape (H, P)")
     if not torch.equal(sparse_indices, sparse_mask.nonzero().T):
         raise FormatError("sparse_indices must exactly match sparse_mask.nonzero().T")
+
     dense_weight = sparse_values.new_zeros(sparse_mask.shape)
     return dense_weight.index_put((sparse_indices[0], sparse_indices[1]), sparse_values)
 

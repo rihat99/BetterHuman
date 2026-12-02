@@ -1,4 +1,7 @@
-"""Human families: loaders that turn weight files into :class:`~better_human.FamilySpec`, and their classic formats."""
+"""Human families: their loaders and classic formats.
+
+A loader turns weight files into a `better_human.FamilySpec`.
+"""
 
 from .classic import (
     FLAMEClassic,

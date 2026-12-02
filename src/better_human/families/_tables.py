@@ -1,4 +1,8 @@
-"""Static per-family tables: joint names, density categories, landmark vertex ids, subtree index groups, file names."""
+"""Static tables of each SMPL family.
+
+They hold joint names, density categories, landmark vertex ids, subtree index groups
+and file names.
+"""
 
 from __future__ import annotations
 
@@ -9,25 +13,45 @@ from typing import final
 @final
 @dataclass(frozen=True)
 class FamilyTable:
-    """Authored metadata of one SMPL-family model (parents come from the weight file)."""
+    """Authored metadata of one SMPL-family model.
+
+    The parents come from the weight file.
+
+    Attributes:
+        name: The family name.
+        joint_names: The native joint names, in native order.
+        file_pattern: The file under `$BETTERHUMAN_MODELS_DIR/<folder>/`, with a
+            placeholder such as `{gender}`, `{gender_lower}` or `{side}`.
+        folder: The family's folder under `$BETTERHUMAN_MODELS_DIR`.
+        num_vertices: The vertex count of the authored mesh. The loader reads a file
+            of exactly this many, so the shipped landmarks, contact frames and
+            segmentation index the right vertices.
+        density_categories: The density category of each joint's part. Each is one
+            of the shipped tables' categories, which are SMPL's 24 part names, and
+            `{side}` is MANO's side. Fingers take the hand, face joints and eyes
+            the head.
+        keypoint_names: The landmark names.
+        keypoint_vertex_ids: The vertex id of each landmark.
+        face_joints: Native joint indices of the face, a terminal subtree that can
+            be dropped at load.
+        left_hand_joints: The same for the left hand.
+        right_hand_joints: The same for the right hand.
+        closed_segmentation: The shipped closed segmentation
+            (`io.mass_data.shipped_segmentation`) whose parts are this family's
+            joints.
+    """
 
     name: str
     joint_names: tuple[str, ...]
-    file_pattern: str  #: file under ``$BETTERHUMAN_MODELS_DIR/<folder>/``; ``{gender}`` / ``{side}`` placeholders.
+    file_pattern: str
     folder: str
-    #: Vertices of the authored mesh: the loader reads a file of exactly this many, so the shipped landmarks, contact
-    #: frames and segmentation index the right vertices.
     num_vertices: int
-    #: The density category of each joint's part: one of the shipped tables' categories, which
-    #: are SMPL's 24 part names; ``{side}`` is MANO's side. Fingers take the hand, face joints and eyes the head.
     density_categories: tuple[str, ...]
     keypoint_names: tuple[str, ...] = ()
     keypoint_vertex_ids: tuple[int, ...] = ()
-    #: Terminal subtrees that can be dropped at load, by native joint index.
     face_joints: tuple[int, ...] = ()
     left_hand_joints: tuple[int, ...] = ()
     right_hand_joints: tuple[int, ...] = ()
-    #: Shipped closed segmentation (``io.mass_data.shipped_segmentation``) whose parts are this family's joints.
     closed_segmentation: str | None = None
 
 
@@ -239,13 +263,14 @@ FLAME = FamilyTable(
     file_pattern="{gender}_model.npz",
     folder="flame",
     num_vertices=5023,
+    # FLAME's root part "global" is the head.
     density_categories=(
         "head",
         "neck",
         "head",
         "head",
         "head",
-    ),  # FLAME's root part "global" is the head
+    ),
 )
 
 __all__ = [
