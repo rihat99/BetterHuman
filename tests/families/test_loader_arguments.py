@@ -1,8 +1,10 @@
-"""Every family loader checks its arguments before it reads a file (no weights needed).
+"""Tests that each loader checks its arguments before it reads a file.
 
-A flag that is not a bool raises ArgumentError naming the flag, so ``smplx(hands="no")`` cannot keep the hands. A
-dtype other than float32 or float64 raises DtypeMismatchError in every loader, the one place that rule lives
-(``bh.load`` passes ``dtype`` through), and an unknown gender raises UnknownNameError, FLAME's too.
+Every family loader checks them first, so no weights are needed. A flag that is not a
+bool raises ArgumentError naming the flag, so `smplx(hands="no")` cannot keep the
+hands. A dtype other than float32 or float64 raises DtypeMismatchError in every loader,
+the one place that rule lives (`bh.load` passes `dtype` through). An unknown gender
+raises UnknownNameError, FLAME's too.
 """
 
 from __future__ import annotations
@@ -57,6 +59,7 @@ def test_a_dtype_that_is_not_float32_or_float64_raises_in_the_loader(
             DtypeMismatchError, match=rf"dtype={dtype} is not float32 or float64"
         ):
             getattr(bh.families, family)(tmp_path / "missing.npz", dtype=dtype)
+
         with pytest.raises(
             DtypeMismatchError, match=rf"dtype={dtype} is not float32 or float64"
         ):

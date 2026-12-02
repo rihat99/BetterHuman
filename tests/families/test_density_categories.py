@@ -1,9 +1,11 @@
-"""Every family declares the density category of each part, and every part has one.
+"""Tests that every family declares the density category of each part.
 
-The SMPL family declares one category per joint in ``src/better_human/families/_tables.py``; MHR and SOMA map their
-part joints in their loader modules, whose loaders raise FormatError for a part the map lacks. Every
-declared category is a category of every shipped table (full tier); every part of every MHR LOD and of SOMA is mapped
-(release tier: the part joints come from the archives). Every shipped density names its source.
+Every family declares a category for each part, and every part has one. The SMPL
+family declares one category per joint in `src/better_human/families/_tables.py`. MHR
+and SOMA map their part joints in their loader modules, whose loaders raise
+FormatError for a part the map lacks. Every declared category is a category of every
+shipped table (full tier). Every part of every MHR LOD and of SOMA is mapped (release
+tier: the part joints come from the archives). Every shipped density names its source.
 """
 
 from __future__ import annotations
@@ -22,7 +24,8 @@ from better_human.io.mass_data import shipped_density_tables
 from tests.support.synthetic import flame_spec
 
 TABLES = (_tables.SMPL, _tables.SMPLH, _tables.SMPLX, _tables.MANO, _tables.FLAME)
-#: ``family -> every category it declares``; MANO's ``{side}`` filled with both sides.
+
+# family -> every category it declares, with MANO's `{side}` filled with both sides.
 DECLARED = {
     **{
         table.name: {
@@ -43,12 +46,18 @@ def test_the_shipped_categories_are_smpl_joints() -> None:
 
 
 def test_every_shipped_density_names_its_source() -> None:
-    """A number read in a publication names it; any other number says it is unverified or assumed (owner ruling)."""
+    """Every shipped density names its source.
+
+    A number read in a publication names it. Any other number says it is unverified or
+    assumed (owner ruling).
+    """
     with np.load(
         resources.files("better_human.io") / "assets" / "density_tables.npz"
     ) as archive:
-        sources, densities = archive["sources"], archive["densities"]
+        sources = archive["sources"]
+        densities = archive["densities"]
     assert sources.shape == densities.shape
+
     forms = (
         "Herman 2007, The Physics of the Human Body, Table 1.7",
         "unverified (cited from memory): ",
@@ -119,6 +128,7 @@ def test_a_part_the_map_lacks_raises_at_load(
 ) -> None:
     module = mhr_family if family.startswith("mhr") else soma_family
     monkeypatch.delitem(module._DENSITY_CATEGORIES, joint)
+
     with pytest.raises(
         FormatError,
         match=rf"the part of joint '{joint}' has no (MHR|SOMA) density category",

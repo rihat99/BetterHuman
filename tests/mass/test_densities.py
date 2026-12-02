@@ -1,7 +1,8 @@
-"""One ``density`` parameter: a table name by default; unknown names and mismatches raise at load.
+"""Tests of the one `density` parameter.
 
-The load-level cases use a synthetic FLAME-shaped file (no weights) and replace its declared categories where a case
-needs a part without one.
+It takes a table name by default, and unknown names and mismatches raise at load. The
+load-level cases use a synthetic FLAME-shaped file (no weights). They replace its
+declared categories where a case needs a part without one.
 """
 
 from __future__ import annotations
@@ -26,6 +27,7 @@ TABLES = {
 
 @pytest.fixture
 def flame(tmp_path: Path) -> bh.FamilySpec:
+    """Synthetic FLAME-shaped spec, with no weights."""
     return flame_spec(tmp_path)
 
 
@@ -39,7 +41,10 @@ def test_a_part_without_category_raises_at_load_naming_it(flame: bh.FamilySpec) 
     spec = replace(flame, parts=replace(flame.parts, density_categories=categories))
     with pytest.raises(
         ArgumentError,
-        match=r"1 of 5 parts have no density category: \['global'\]\. Pass density=None",
+        match=(
+            r"1 of 5 parts have no density category: \['global'\]\. "
+            r"Pass density=None"
+        ),
     ):
         bh.HumanModel.from_spec(spec)
 
@@ -65,7 +70,10 @@ def test_an_unknown_category_raises_at_load(flame: bh.FamilySpec) -> None:
 def test_a_dtype_mismatch_raises_at_load(flame: bh.FamilySpec) -> None:
     with pytest.raises(
         DtypeMismatchError,
-        match=r"density.dtype=torch.float32 != spec.dtype=torch.float64; pass density.to\(torch.float64\)",
+        match=(
+            r"density.dtype=torch.float32 != spec.dtype=torch.float64; "
+            r"pass density.to\(torch.float64\)"
+        ),
     ):
         bh.HumanModel.from_spec(
             flame, density=torch.full((5,), 1000.0, dtype=torch.float32)
@@ -81,6 +89,7 @@ def test_each_part_takes_its_category_in_the_named_table() -> None:
         dtype=torch.float64,
         device=torch.device("cpu"),
     )
+
     torch.testing.assert_close(
         densities,
         torch.tensor([1150.0, 1100.0, 1100.0], dtype=torch.float64),

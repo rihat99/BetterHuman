@@ -1,6 +1,7 @@
-"""FLAME loader on the new core, against a synthetic FLAME-shaped file (no FLAME asset ships).
+"""Tests of the FLAME loader on the new core.
 
-Classic round trips run through tests/families/test_classic_formats.py.
+They run on a synthetic FLAME-shaped file, because no FLAME asset ships. Classic round
+trips run through `tests/families/test_classic_formats.py`.
 """
 
 from __future__ import annotations
@@ -18,10 +19,12 @@ from tests.support.synthetic import write_family
 
 @pytest.fixture
 def flame_path(tmp_path: Path) -> Path:
+    """Write a synthetic FLAME-shaped file."""
     return write_family(tmp_path, "flame")
 
 
 def _body(path: Path, **options: int) -> bh.HumanModel:
+    """Load the file as a float64 body without mass."""
     return bh.HumanModel.from_spec(
         bh.families.flame(path, dtype=torch.float64, **options), density=None
     )
@@ -39,8 +42,10 @@ def test_widths_slice_and_validate(flame_path: Path) -> None:
     body = _body(flame_path, num_betas=7, num_expression=3)
     assert body.spec.identity_groups == {"betas": 7}
     assert body.spec.stream_groups == {"expression": 3}
+
     with pytest.raises(ValueError):
         bh.families.flame(flame_path, num_betas=301)
+
     with pytest.raises(ValueError):
         bh.families.flame(flame_path, num_expression=101)
 
@@ -51,8 +56,10 @@ def test_expression_stream_moves_vertices_and_joints(flame_path: Path) -> None:
         _body(flame_path), FLAMEClassic(expression=expression)
     )
     torch.testing.assert_close(q[3:], identity.model.q_neutral[3:], atol=0, rtol=0)
+
     neutral = identity.forward(q)
     expressive = identity.forward(q, stream)
+
     assert (expressive.vertices - neutral.vertices).abs().max() > 1e-4
     assert (
         expressive.joint_translations - neutral.joint_translations

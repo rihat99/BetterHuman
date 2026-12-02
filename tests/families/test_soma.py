@@ -1,6 +1,7 @@
-"""Behaviour of the SOMA family: sizes, root frame, batching, gradients.
+"""Tests of the SOMA family: sizes, root frame, batching and gradients.
 
-The classic round trip (float32 and float64) runs through tests/families/test_classic_formats.py.
+The classic round trip (float32 and float64) runs through
+`tests/families/test_classic_formats.py`.
 """
 
 from __future__ import annotations
@@ -20,7 +21,12 @@ pytestmark = pytest.mark.licensed
 def _random_classic(
     generator: torch.Generator, batch: tuple[int, ...] = ()
 ) -> SOMAClassic:
-    """Moderate identity ``(*batch, 128)``, pose ``(*batch, 77, 3)`` and root position ``(*batch, 3)``."""
+    """Return a random classic input of moderate values.
+
+    Returns:
+        The input with identity (*batch, 128), pose (*batch, 77, 3) and root position
+        (*batch, 3).
+    """
     return SOMAClassic(
         identity_coeffs=0.5 * torch.randn(*batch, 128, generator=generator),
         poses=0.3 * torch.randn(*batch, 77, 3, generator=generator),
@@ -30,7 +36,9 @@ def _random_classic(
 
 @pytest.fixture(scope="module")
 def body() -> HumanModel:
-    return load("soma", str(weight_path("SOMA", "soma_mid.npz")))
+    """SOMA mid, loaded at the defaults of `load`."""
+    path = str(weight_path("SOMA", "soma_mid.npz"))
+    return load("soma", path)
 
 
 def test_sizes_parts_and_mass(body: HumanModel) -> None:
@@ -42,18 +50,24 @@ def test_sizes_parts_and_mass(body: HumanModel) -> None:
     ) == (18056, 110, 128)
     assert spec.joint_names[:2] == ("Root", "Hips")
     assert (body.model.nq, body.model.nv) == (311, 234)
-    assert set(spec.parts.joints) <= set(
-        spec.rig.public_ids.tolist()
-    )  # twist helpers fold into their parents
+
+    # Twist helpers fold into their parents.
+    assert set(spec.parts.joints) <= set(spec.rig.public_ids.tolist())
+
     masses = body.bake().model.body_inertias[..., 0]
     assert torch.isfinite(masses).all()
     assert (masses[body.part_body_ids] > 0).all()
 
 
 def test_free_flyer_is_world_aligned(body: HumanModel) -> None:
-    """``q[:3]`` moves the body along the world axes; ``q[3:7]`` turns it about the Hips, which start at the origin."""
+    """The free flyer moves and turns the body in world axes.
+
+    `q[:3]` moves the body along the world axes. `q[3:7]` turns it about the Hips, which
+    start at the origin.
+    """
     identity = body.bake()
     neutral = identity.forward(identity.model.q_neutral)
+
     q = identity.model.q_neutral.clone()
     q[0] += 1.0
     moved = identity.forward(q)
@@ -63,18 +77,20 @@ def test_free_flyer_is_world_aligned(body: HumanModel) -> None:
         rtol=0,
         atol=1e-6,
     )
+
     q = identity.model.q_neutral.clone()
     q[3:7] = so3.exp(q.new_tensor((0.0, 0.5, 0.0)))
-    turned, turn = identity.forward(q), so3.to_matrix(q[3:7])
+    turned = identity.forward(q)
+    turn = so3.to_matrix(q[3:7])
     torch.testing.assert_close(
         turned.joint_translations,
         neutral.joint_translations @ turn.mT,
         rtol=0,
         atol=1e-6,
     )
-    expected = (
-        turn @ neutral.joint_transforms[1:, :, :3]
-    )  # Root, the universe, does not turn
+
+    # Root, the universe, does not turn.
+    expected = turn @ neutral.joint_transforms[1:, :, :3]
     torch.testing.assert_close(
         turned.joint_transforms[1:, :, :3], expected, rtol=0, atol=1e-6
     )
@@ -84,15 +100,16 @@ def test_identity_batch_broadcasts_against_pose_batch(body: HumanModel) -> None:
     generator = torch.Generator().manual_seed(1)
     shapes = 0.5 * torch.randn(2, 1, 128, generator=generator)
     poses = _random_classic(generator, (3,))
-    identity, q, _ = from_classic(
-        body,
-        SOMAClassic(identity_coeffs=shapes, poses=poses.poses, transl=poses.transl),
+    classic = SOMAClassic(
+        identity_coeffs=shapes, poses=poses.poses, transl=poses.transl
     )
+    identity, q, _ = from_classic(body, classic)
     state = identity.forward(q)
     assert q.shape == (3, 311)
     assert state.vertices.shape == (2, 3, 18056, 3)
-    # Batched float32 sums round in another order: 8.3e-7 m for these inputs (seed 1), not a bound; the joint
-    # regression alone rounds by up to 5.2e-6 m.
+
+    # Batched float32 sums round in another order: 8.3e-7 m for these inputs (seed 1),
+    # not a bound. The joint regression alone rounds by up to 5.2e-6 m.
     for i in range(2):
         single = body.bake(shape=shapes[i, 0])
         for j in range(3):
@@ -106,11 +123,13 @@ def test_identity_batch_broadcasts_against_pose_batch(body: HumanModel) -> None:
 
 
 def test_gradients_match_finite_differences() -> None:
-    """Shape, pose and root gradients of a vertex and joint loss are finite and match central differences."""
-    body = HumanModel.from_spec(
-        families.soma(weight_path("SOMA", "soma_mid.npz"), dtype=torch.float64),
-        density=None,
-    )
+    """Shape, pose and root gradients match central differences.
+
+    The gradients of a vertex and joint loss are finite and match central differences.
+    """
+    spec = families.soma(weight_path("SOMA", "soma_mid.npz"), dtype=torch.float64)
+    body = HumanModel.from_spec(spec, density=None)
+
     generator = torch.Generator().manual_seed(2)
     classic = _random_classic(generator)
     weights = torch.randn(18056, 3, generator=generator, dtype=torch.float64)
@@ -132,6 +151,9 @@ def test_gradients_match_finite_differences() -> None:
 
     gradients = torch.autograd.grad(loss(*inputs), inputs)
     assert all(torch.isfinite(gradient).all() for gradient in gradients)
+
+    # Entries of the shape, the Hips, the forearm twist (which drives the twist
+    # helpers) and the root height.
     step = 1e-5
     entries = (
         (0, (0,)),
@@ -140,10 +162,9 @@ def test_gradients_match_finite_differences() -> None:
         (1, (public.index("LeftForeArm"), 0)),
         (2, (1,)),
     )
-    for (
-        which,
-        index,
-    ) in entries:  # shape, Hips, forearm twist (drives the twist helpers), root height
+
+    # Each central difference matches its gradient entry.
+    for which, index in entries:
         plus, minus = ([value.detach().clone() for value in inputs] for _ in range(2))
         plus[which][index] += step
         minus[which][index] -= step
@@ -155,14 +176,19 @@ def test_gradients_match_finite_differences() -> None:
 
 
 def test_spec_and_classic_validation(body: HumanModel) -> None:
+    # Loader arguments.
     with pytest.raises(DtypeMismatchError, match="torch.float32 or torch.float64"):
         families.soma(weight_path("SOMA", "soma_mid.npz"), dtype=torch.float16)
     with pytest.raises(ArgumentError, match="must be bool"):
         families.soma(weight_path("SOMA", "soma_mid.npz"), correctives=1)
+
+    # Classic inputs.
     with pytest.raises(ShapeError, match=r"\(\.\.\., 77, 3\)"):
         from_classic(body, SOMAClassic(poses=torch.zeros(78, 3)))
     with pytest.raises(TypeError, match="transl must be a torch.Tensor, got list"):
         from_classic(body, SOMAClassic(transl=[0.0, 0.0, 0.0]))
+
+    # A configuration one entry short.
     identity, q, _ = from_classic(body, SOMAClassic())
     with pytest.raises(ValueError, match="311"):
         to_classic(identity, q[:-1])

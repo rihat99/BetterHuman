@@ -1,5 +1,8 @@
-"""Every ``FamilySpec`` field is typed; no ``Mapping[str, Any]`` bag, and ``provenance`` is the
-only ``Mapping[str, str]``."""
+"""Tests that every `FamilySpec` field is typed.
+
+No field is a `Mapping[str, Any]` bag, and `provenance` is the only
+`Mapping[str, str]`.
+"""
 
 from __future__ import annotations
 
@@ -9,6 +12,7 @@ from better_human import FamilySpec
 
 
 def _annotations() -> dict[str, str]:
+    """Return each `FamilySpec` field's annotation as text without spaces."""
     return {
         field.name: str(field.type).replace(" ", "")
         for field in dataclasses.fields(FamilySpec)
