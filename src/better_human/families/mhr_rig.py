@@ -178,7 +178,9 @@ class MHRRig(Rig):
     def build_model(
         self, spec: FamilySpec, *, frames: Sequence[tuple[str, str, torch.Tensor]]
     ) -> Model:
-        """Return the model at zero proportions, which `bake` re-places.
+        """Return the model at zero proportions.
+
+        `bake` re-places it per identity.
 
         Raises:
             ArgumentError: Any contact frames.
