@@ -1,6 +1,8 @@
-"""SMPL-X loader on the new core: reduced bodies, the hand mean and expression streams.
+"""Tests of the SMPL-X loader on the new core.
 
-Classic round trips (hand PCA, reduced bodies) run through the shared checker, tests/families/test_classic_formats.py.
+They cover reduced bodies, the hand mean and expression streams. Classic round trips
+(hand PCA, reduced bodies) run through the shared checker,
+`tests/families/test_classic_formats.py`.
 """
 
 from __future__ import annotations
@@ -17,12 +19,11 @@ F64 = torch.float64
 
 
 def _body(**options: bool) -> bh.HumanModel:
-    return bh.HumanModel.from_spec(
-        bh.families.smplx(
-            weight_path("smplx", "SMPLX_NEUTRAL.npz"), dtype=F64, **options
-        ),
-        density=None,
+    """Load neutral SMPL-X in float64, without mass."""
+    spec = bh.families.smplx(
+        weight_path("smplx", "SMPLX_NEUTRAL.npz"), dtype=F64, **options
     )
+    return bh.HumanModel.from_spec(spec, density=None)
 
 
 @pytest.mark.parametrize(
@@ -33,6 +34,8 @@ def test_reduced_bodies_drop_joints(hands: bool, face: bool, count: int) -> None
     assert len(body.spec.joint_names) == count
     if hands and face:
         return
+
+    # A reduced body refuses a classic pose of a joint it dropped.
     pose = (
         {"jaw_pose": torch.ones(3, dtype=F64)}
         if not face
@@ -60,10 +63,12 @@ def test_zero_hand_pose_uses_mean_unless_flat_hand_mean() -> None:
 def test_expression_width_is_validated() -> None:
     body = _body()
     identity = body.bake()
+
     with pytest.raises(ValueError):
         identity.forward(
             identity.model.q_neutral, {"expression": torch.zeros(11, dtype=F64)}
         )
+
     with pytest.raises(ValueError):
         bh.families.smplx(
             weight_path("smplx", "SMPLX_NEUTRAL.npz"), num_expression=1000
