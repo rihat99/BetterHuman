@@ -1,7 +1,8 @@
 """SMPL shape and pose sliders on the BetterRobot viewer.
 
 uv run python examples/01_smpl_shape_pose.py            # open the printed URL
-uv run python examples/01_smpl_shape_pose.py --check    # on the stand-in server: bend the elbow once, check it, exit
+uv run python examples/01_smpl_shape_pose.py --check    # on the stand-in server: bend
+                                                          the elbow once, check it, exit
 """
 
 from __future__ import annotations
@@ -28,6 +29,7 @@ POSE_SLIDERS = (
 
 
 def main() -> None:
+    """Build the scene, then serve it, or move it once and check it."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "--model-path", type=Path, help="SMPL .npz; otherwise $BETTERHUMAN_MODELS_DIR"
@@ -36,32 +38,30 @@ def main() -> None:
     parser.add_argument("--port", type=int, help="default 8080, or the next free port")
     args = parser.parse_args()
 
-    human = bh.HumanModel.from_spec(
-        bh.families.smpl(args.model_path, num_betas=10), density=None
-    )
+    # The sliders write into `betas` (shape) and `tangent` (pose, a tangent vector at
+    # the neutral configuration), and each change redraws the body.
+    spec = bh.families.smpl(args.model_path, num_betas=10)
+    human = bh.HumanModel.from_spec(spec, density=None)
     betas = torch.zeros(10)
     tangent = torch.zeros(human.model.nv)
     identity = human.bake(betas=betas)
     state = identity.forward(identity.model.q_neutral)
     view = HumanView(state)
 
+    # The ground lies under the feet, because the pelvis is at the origin.
     viewer = Viewer(
         port=args.port,
         theme=HUMAN_THEME,
         ground=False,
         server=FakeServer() if args.check else None,
     )
-    viewer.add(
-        GroundLayer(height=float(state.vertices[:, 1].min()))
-    )  # under the feet: the pelvis is at the origin
+    floor_height = float(state.vertices[:, 1].min())
+    viewer.add(GroundLayer(height=floor_height))
     viewer.add(view, tags="smpl")
 
     def refresh() -> None:
-        view.update(
-            identity.forward(
-                integrate(identity.model, identity.model.q_neutral, tangent)
-            )
-        )
+        q = integrate(identity.model, identity.model.q_neutral, tangent)
+        view.update(identity.forward(q))
 
     def on_beta(value: float, index: int) -> None:
         nonlocal identity
@@ -73,19 +73,33 @@ def main() -> None:
         tangent[coordinate] = value
         refresh()
 
+    # Ten shape sliders, and one pose slider per entry of POSE_SLIDERS.
     for index in range(10):
         viewer.sidebar.slider(
-            "Shape", f"beta {index}", low=-3.0, high=3.0, step=0.1, value=0.0,
+            "Shape",
+            f"beta {index}",
+            low=-3.0,
+            high=3.0,
+            step=0.1,
+            value=0.0,
             on_change=lambda value, index=index: on_beta(value, index),
-        )  # fmt: skip
+        )
+
     for label, joint, axis in POSE_SLIDERS:
         coordinate = human.model.idx_vs[human.model.joint_id(joint)] + axis
         viewer.sidebar.slider(
-            "Pose", label, low=-1.5, high=1.5, step=0.05, value=0.0,
+            "Pose",
+            label,
+            low=-1.5,
+            high=1.5,
+            step=0.05,
+            value=0.0,
             on_change=lambda value, coordinate=coordinate: on_pose(value, coordinate),
-        )  # fmt: skip
+        )
 
     if args.check:
+        # Draw the body with the first shape coefficient at 2, then bend the left
+        # elbow and draw it again.
         betas[0] = 2.0
         identity = human.bake(betas=betas)
         refresh()
@@ -93,16 +107,23 @@ def main() -> None:
         before = mesh.vertices.copy()
         tangent[human.model.idx_vs[human.model.joint_id("left_elbow")] + 1] = 1.0
         refresh()
-        # The bend alone (shape drawn before it): the drawn forearm moves 0.48 m on SMPL, 0.73 m on the random archive.
-        bend = float(np.linalg.norm(mesh.vertices - before, axis=-1).max())
+
+        # The bend alone (shape drawn before it): the drawn forearm moves 0.48 m on
+        # SMPL, 0.73 m on the random archive.
+        distances = np.linalg.norm(mesh.vertices - before, axis=-1)
+        bend = float(distances.max())
         if bend < 0.05:
             sys.exit(
-                f"--check: the elbow bend moved the drawn mesh {bend:.4f} m; expected over 0.05 m"
+                f"--check: the elbow bend moved the drawn mesh {bend:.4f} m; "
+                "expected over 0.05 m"
             )
+
         print(
-            f"scene with {len(view.layers)} layers; beta0 = 2, elbow bent: drawn mesh moved {bend:.2f} m"
+            f"scene with {len(view.layers)} layers; beta0 = 2, elbow bent: "
+            f"drawn mesh moved {bend:.2f} m"
         )
         return
+
     print(f"open {viewer.url}; Ctrl-C to exit")
     viewer.serve()
 
