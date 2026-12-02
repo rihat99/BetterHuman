@@ -56,19 +56,26 @@ def test_weight_path_resolves_under_models_dir(
     assert weight_path("smpl", "SMPL_NEUTRAL.npz") == expected
 
 
-def test_unset_models_dir_names_the_variable_and_the_fix(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_unset_models_dir_names_the_variable_and_the_fix(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     monkeypatch.delenv("BETTERHUMAN_MODELS_DIR", raising=False)
 
     with pytest.raises(
-        AssetNotFoundError, match=r"BETTERHUMAN_MODELS_DIR is unset\. Set it to the directory.* or pass path="
+        AssetNotFoundError,
+        match=r"BETTERHUMAN_MODELS_DIR is unset\. Set it to the directory.* or pass path=",
     ):
         weight_path("smpl", "SMPL_NEUTRAL.npz")
 
 
-def test_models_dir_that_is_not_a_directory_is_an_error(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_models_dir_that_is_not_a_directory_is_an_error(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     monkeypatch.setenv("BETTERHUMAN_MODELS_DIR", str(tmp_path / "absent"))
 
-    with pytest.raises(AssetNotFoundError, match=r"BETTERHUMAN_MODELS_DIR=.*absent is not a directory"):
+    with pytest.raises(
+        AssetNotFoundError, match=r"BETTERHUMAN_MODELS_DIR=.*absent is not a directory"
+    ):
         models_dir()
 
 
@@ -78,13 +85,17 @@ def test_missing_weight_file_names_the_file_and_both_remedies(
 ) -> None:
     monkeypatch.setenv("BETTERHUMAN_MODELS_DIR", str(tmp_path))
 
-    with pytest.raises(AssetNotFoundError, match=r"smpl/SMPL_NEUTRAL\.npz.*BETTERHUMAN_MODELS_DIR.*path="):
+    with pytest.raises(
+        AssetNotFoundError,
+        match=r"smpl/SMPL_NEUTRAL\.npz.*BETTERHUMAN_MODELS_DIR.*path=",
+    ):
         weight_path("smpl", "SMPL_NEUTRAL.npz")
 
 
 def test_missing_explicit_path_names_the_path_and_the_variable(tmp_path: Path) -> None:
     with pytest.raises(
-        AssetNotFoundError, match=r"absent\.npz\. Pass path=.*smpl/SMPL_NEUTRAL\.npz under \$BETTERHUMAN"
+        AssetNotFoundError,
+        match=r"absent\.npz\. Pass path=.*smpl/SMPL_NEUTRAL\.npz under \$BETTERHUMAN",
     ):
         weight_path("smpl", "SMPL_NEUTRAL.npz", path=tmp_path / "absent.npz")
 
@@ -111,11 +122,16 @@ def test_dense_regressor_loads_without_dtype_conversion(tmp_path: Path) -> None:
 def test_an_unknown_excluded_field_is_an_argument_error(tmp_path: Path) -> None:
     model_path = tmp_path / "model.npz"
     _write_dense_fixture(model_path)
-    with pytest.raises(ArgumentError, match=r"exclude_fields names \['nope'\].*pass names of its fields only"):
+    with pytest.raises(
+        ArgumentError,
+        match=r"exclude_fields names \['nope'\].*pass names of its fields only",
+    ):
         load_model_npz(model_path, SMPL_SCHEMA, exclude_fields=("nope",))
 
 
-def test_object_valued_required_field_is_an_actionable_load_error(tmp_path: Path) -> None:
+def test_object_valued_required_field_is_an_actionable_load_error(
+    tmp_path: Path,
+) -> None:
     model_path = tmp_path / "object_template.npz"
     _write_dense_fixture(model_path, object_template=True)
 
@@ -126,8 +142,12 @@ def test_object_valued_required_field_is_an_actionable_load_error(tmp_path: Path
         load_model_npz(model_path, SMPL_SCHEMA)
 
 
-@pytest.mark.parametrize("corruption", ["garbage", "empty", "first_half", "tail_cut", "single_npy"])
-def test_an_unreadable_archive_is_a_format_error_naming_the_path(tmp_path: Path, corruption: str) -> None:
+@pytest.mark.parametrize(
+    "corruption", ["garbage", "empty", "first_half", "tail_cut", "single_npy"]
+)
+def test_an_unreadable_archive_is_a_format_error_naming_the_path(
+    tmp_path: Path, corruption: str
+) -> None:
     valid = tmp_path / "valid.npz"
     _write_dense_fixture(valid)
     raw = valid.read_bytes()
@@ -176,14 +196,18 @@ def test_mhr_loader_can_skip_corrective_members_without_indexing_them(
     np.savez(model_path, **mhr_data)
     original_getitem = np.lib.npyio.NpzFile.__getitem__
 
-    def reject_corrective_indexing(archive: np.lib.npyio.NpzFile, name: str) -> np.ndarray:
+    def reject_corrective_indexing(
+        archive: np.lib.npyio.NpzFile, name: str
+    ) -> np.ndarray:
         if name in MHR_CORRECTIVE_FIELDS:
             raise AssertionError(f"corrective payload {name!r} was indexed")
         return original_getitem(archive, name)
 
     monkeypatch.setattr(np.lib.npyio.NpzFile, "__getitem__", reject_corrective_indexing)
 
-    loaded = load_model_npz(model_path, MHR_SCHEMA, exclude_fields=MHR_CORRECTIVE_FIELDS)
+    loaded = load_model_npz(
+        model_path, MHR_SCHEMA, exclude_fields=MHR_CORRECTIVE_FIELDS
+    )
 
     assert not (set(loaded) & MHR_CORRECTIVE_FIELDS)
     assert loaded["template_vertices"].shape == (4, 3)
@@ -198,7 +222,9 @@ def test_mhr_loader_allows_excluded_corrective_members_to_be_absent(
         del mhr_data[name]
     np.savez(model_path, **mhr_data)
 
-    loaded = load_model_npz(model_path, MHR_SCHEMA, exclude_fields=MHR_CORRECTIVE_FIELDS)
+    loaded = load_model_npz(
+        model_path, MHR_SCHEMA, exclude_fields=MHR_CORRECTIVE_FIELDS
+    )
 
     assert not (set(loaded) & MHR_CORRECTIVE_FIELDS)
     assert loaded["template_vertices"].shape == (4, 3)
@@ -222,7 +248,9 @@ def test_mhr_loader_binds_dimensions_from_selected_fields(
 
 
 @pytest.mark.parametrize("version", [1, 2])
-def test_an_excluded_header_is_still_read(tmp_path: Path, mhr_data: dict[str, np.ndarray], version: int) -> None:
+def test_an_excluded_header_is_still_read(
+    tmp_path: Path, mhr_data: dict[str, np.ndarray], version: int
+) -> None:
     # The version selects the migrations, so excluding the header leaves it out of the result only.
     model_path = tmp_path / "mhr_lod6.npz"
     if version == 1:
@@ -230,6 +258,8 @@ def test_an_excluded_header_is_still_read(tmp_path: Path, mhr_data: dict[str, np
         mhr_data["format_version"] = np.asarray(1, dtype=np.int64)
     np.savez(model_path, **mhr_data)
 
-    loaded = load_model_npz(model_path, MHR_SCHEMA, exclude_fields=("format", "format_version"))
+    loaded = load_model_npz(
+        model_path, MHR_SCHEMA, exclude_fields=("format", "format_version")
+    )
 
     assert set(loaded) == set(MHR_SCHEMA.fields) - {"format", "format_version"}

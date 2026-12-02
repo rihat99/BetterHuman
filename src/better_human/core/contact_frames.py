@@ -67,8 +67,14 @@ def _resolve_parents(
     num_vertices = len(parts.ids)
     parents = []
     for name, (vertex, joint) in entries.items():
-        if isinstance(vertex, bool) or not isinstance(vertex, numbers.Integral) or not 0 <= vertex < num_vertices:
-            raise ArgumentError(f"{name!r}: vertex id {vertex!r} is not an int in [0, {num_vertices})")
+        if (
+            isinstance(vertex, bool)
+            or not isinstance(vertex, numbers.Integral)
+            or not 0 <= vertex < num_vertices
+        ):
+            raise ArgumentError(
+                f"{name!r}: vertex id {vertex!r} is not an int in [0, {num_vertices})"
+            )
         if joint is None:
             parents.append(parts.joints[int(parts.ids[int(vertex)])])
             continue
@@ -129,9 +135,15 @@ def _frame_local_placements(
     :param parent_joints: length-``N`` parent joint of each frame.
     :returns: ``(..., N, 7)`` SE3 placements, ``[translation, quaternion xyzw]``.
     """
-    vertices = torch.as_tensor(vertex_ids, dtype=torch.long, device=rest_vertices.device)
-    parents = torch.as_tensor(parent_joints, dtype=torch.long, device=rest_vertices.device)
-    translation = rest_vertices[..., vertices, :] - rest_joint_translations[..., parents, :]
+    vertices = torch.as_tensor(
+        vertex_ids, dtype=torch.long, device=rest_vertices.device
+    )
+    parents = torch.as_tensor(
+        parent_joints, dtype=torch.long, device=rest_vertices.device
+    )
+    translation = (
+        rest_vertices[..., vertices, :] - rest_joint_translations[..., parents, :]
+    )
     normals = vertex_normals(rest_vertices, faces)[..., vertices, :]
     return torch.cat((translation, so3.from_matrix(_basis_from_z(normals))), dim=-1)
 

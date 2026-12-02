@@ -27,20 +27,30 @@ def shipped_segmentation(family: str) -> tuple[int, dict[int, torch.Tensor]]:
     decreasing, or a negative face index (the joint count that bounds the indices is the family's:
     ``PartTopology.from_closed_faces`` checks it).
     """
-    shipped = sorted(path.name.removesuffix("_segmentation.npz") for path in _ASSETS.glob("*_segmentation.npz"))
+    shipped = sorted(
+        path.name.removesuffix("_segmentation.npz")
+        for path in _ASSETS.glob("*_segmentation.npz")
+    )
     if family not in shipped:
         raise UnknownNameError("shipped segmentation", family, valid=shipped)
     path = _ASSETS / f"{family}_segmentation.npz"
     fields = load_model_npz(path, SEGMENTATION_SCHEMA)
     faces, offsets = fields["faces"], fields["part_offsets"].tolist()
     fix = "Reconvert it (spec: docs/reference/formats/segmentation.md)."
-    if offsets[0] != 0 or offsets[-1] != len(faces) or any(end < start for start, end in zip(offsets, offsets[1:])):
+    if (
+        offsets[0] != 0
+        or offsets[-1] != len(faces)
+        or any(end < start for start, end in zip(offsets, offsets[1:]))
+    ):
         raise FormatError(
             f"{path}: part_offsets must run from 0 to the face count {len(faces)} without decreasing. {fix}"
         )
     if bool((faces < 0).any()):
         raise FormatError(f"{path}: a face index is negative. {fix}")
-    parts = {part: faces[start:end] for part, (start, end) in enumerate(zip(offsets[:-1], offsets[1:], strict=True))}
+    parts = {
+        part: faces[start:end]
+        for part, (start, end) in enumerate(zip(offsets[:-1], offsets[1:], strict=True))
+    }
     return int(fields["num_vertices"]), parts
 
 
@@ -50,5 +60,7 @@ def shipped_density_tables() -> dict[str, dict[str, float]]:
     categories = [str(category) for category in fields["categories"]]
     return {
         str(name): dict(zip(categories, row, strict=True))
-        for name, row in zip(fields["table_names"], fields["densities"].tolist(), strict=True)
+        for name, row in zip(
+            fields["table_names"], fields["densities"].tolist(), strict=True
+        )
     }

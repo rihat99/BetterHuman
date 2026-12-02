@@ -24,7 +24,9 @@ def _imported(tree: ast.AST) -> Iterator[tuple[int, str]]:
         if isinstance(node, ast.Import):
             yield from ((node.lineno, alias.name) for alias in node.names)
         elif isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
-            yield from ((node.lineno, f"{node.module}.{alias.name}") for alias in node.names)
+            yield from (
+                (node.lineno, f"{node.module}.{alias.name}") for alias in node.names
+            )
 
 
 def _off_the_surface(path: str) -> str | None:
@@ -43,6 +45,10 @@ def test_better_robot_is_imported_through_its_public_paths() -> None:
         for folder in ("src", "examples", "tests")
         for path in sorted((REPO / folder).rglob("*.py"))
         for line, imported in _imported(ast.parse(path.read_text()))
-        if imported.split(".")[0] == "better_robot" and (reason := _off_the_surface(imported))
+        if imported.split(".")[0] == "better_robot"
+        and (reason := _off_the_surface(imported))
     ]
-    assert not found, "BetterRobot imports off its public surface (principle 1.6):\n" + "\n".join(found)
+    assert not found, (
+        "BetterRobot imports off its public surface (principle 1.6):\n"
+        + "\n".join(found)
+    )

@@ -48,7 +48,9 @@ def test_rotmat_pose_feature_is_zero_at_rest_and_excludes_root_by_contract() -> 
 def test_rotmat_pose_feature_normalizes_quaternions_like_betterrobot_fk() -> None:
     quaternion = torch.tensor([[0.1, -0.2, 0.3, 0.9]], dtype=torch.float32)
     expected = _pose_feature_rotmat_minus_identity(quaternion)
-    torch.testing.assert_close(_pose_feature_rotmat_minus_identity(2.0 * quaternion), expected)
+    torch.testing.assert_close(
+        _pose_feature_rotmat_minus_identity(2.0 * quaternion), expected
+    )
 
 
 def test_euler_6d_pose_feature_matches_reference_formula_with_leading_axes() -> None:
@@ -60,19 +62,30 @@ def test_euler_6d_pose_feature_matches_reference_formula_with_leading_axes() -> 
     assert actual.shape == (2, 3, 30)
     assert actual.dtype == angles.dtype
     assert actual.device == angles.device
-    torch.testing.assert_close(actual, _reference_6d_feature(angles), rtol=0, atol=torch.finfo(angles.dtype).eps)
+    torch.testing.assert_close(
+        actual,
+        _reference_6d_feature(angles),
+        rtol=0,
+        atol=torch.finfo(angles.dtype).eps,
+    )
 
 
 def test_dense_weight_from_sparse_matches_reference() -> None:
     mask = torch.tensor(
-        [[True, False, True, False, False], [False, True, False, True, True], [True, False, False, False, True]],
+        [
+            [True, False, True, False, False],
+            [False, True, False, True, True],
+            [True, False, False, False, True],
+        ],
         dtype=torch.bool,
     )
     indices = mask.nonzero().T
     sparse_values = torch.linspace(-0.4, 0.6, indices.shape[1], dtype=torch.float32)
     expected = torch.zeros(mask.shape, dtype=torch.float32)
     expected[indices[0], indices[1]] = sparse_values
-    assert torch.equal(_dense_weight_from_sparse(indices, sparse_values, mask), expected)
+    assert torch.equal(
+        _dense_weight_from_sparse(indices, sparse_values, mask), expected
+    )
 
 
 @FLOAT32_GRADCHECK
@@ -92,10 +105,18 @@ def test_float32_gradcheck_6d_pose_feature() -> None:
     )
 
 
-@pytest.mark.parametrize("diagonal", [(1.0, 1.0, 1.0), (2.0, 1.0, 1.0)], ids=["isotropic", "two_equal"])
-def test_soma_alignment_gradient_is_finite_at_repeated_singular_values(diagonal: tuple[float, ...]) -> None:
+@pytest.mark.parametrize(
+    "diagonal", [(1.0, 1.0, 1.0), (2.0, 1.0, 1.0)], ids=["isotropic", "two_equal"]
+)
+def test_soma_alignment_gradient_is_finite_at_repeated_singular_values(
+    diagonal: tuple[float, ...],
+) -> None:
     """Newton-Schulz aligns a covariance with repeated singular values, and the gradient of its rotation matches
     central differences (float64 gradcheck). The Kabsch branch's SVD, computed but not selected, made it all NaN."""
-    covariance = torch.diag(torch.tensor(diagonal, dtype=torch.float64)).requires_grad_()
-    torch.testing.assert_close(_auto_rotation(covariance), torch.eye(3, dtype=torch.float64))
+    covariance = torch.diag(
+        torch.tensor(diagonal, dtype=torch.float64)
+    ).requires_grad_()
+    torch.testing.assert_close(
+        _auto_rotation(covariance), torch.eye(3, dtype=torch.float64)
+    )
     assert torch.autograd.gradcheck(_auto_rotation, (covariance,))

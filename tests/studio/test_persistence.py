@@ -27,7 +27,10 @@ def test_model_key_variants() -> None:
 
 def test_studio_paths_layout(tmp_path: Path) -> None:
     paths = persistence.StudioPaths(root=tmp_path)
-    assert paths.segmentation_dir("smpl_neutral") == tmp_path / "segmentations" / "smpl_neutral"
+    assert (
+        paths.segmentation_dir("smpl_neutral")
+        == tmp_path / "segmentations" / "smpl_neutral"
+    )
     assert paths.frame_dir("smpl_neutral") == tmp_path / "frames" / "smpl_neutral"
     assert paths.pose_dir("mhr_lod1") == tmp_path / "poses" / "mhr_lod1"
 
@@ -41,7 +44,9 @@ def test_segmentation_round_trip_creates_the_folder(tmp_path: Path) -> None:
 
 def test_pose_round_trip_keeps_joint_names(tmp_path: Path) -> None:
     path = tmp_path / "poses" / "smpl_neutral" / "wave.json"
-    pose = persistence.Pose(joint_names=("root", "left_hip"), q=(0.0, 1.0, 0.5, 0.0, 0.0, 0.0, 1.0))
+    pose = persistence.Pose(
+        joint_names=("root", "left_hip"), q=(0.0, 1.0, 0.5, 0.0, 0.0, 0.0, 1.0)
+    )
     persistence.write_pose(path, pose)
     assert persistence.read_pose(path) == pose
 
@@ -57,7 +62,10 @@ def test_list_saved_sorted_and_missing(tmp_path: Path) -> None:
     assert persistence.list_saved(tmp_path / "nope") == {}
     directory = tmp_path / "poses" / "smpl_neutral"
     for stem in ("charlie", "alpha", "bravo"):
-        persistence.write_pose(directory / f"{stem}.json", persistence.Pose(joint_names=("root",), q=(0.0,)))
+        persistence.write_pose(
+            directory / f"{stem}.json",
+            persistence.Pose(joint_names=("root",), q=(0.0,)),
+        )
     saved = persistence.list_saved(directory)
     assert list(saved) == ["alpha", "bravo", "charlie"]
     assert saved["alpha"] == directory / "alpha.json"
@@ -71,7 +79,10 @@ POSE = {"format": "better_human.studio.pose", "format_version": 1}
     ("payload", "match", "read"),
     [
         pytest.param(
-            {**SEGMENTATION, "parts": {"torso": [0, 1.5]}}, "'torso'", persistence.read_segmentation, id="float"
+            {**SEGMENTATION, "parts": {"torso": [0, 1.5]}},
+            "'torso'",
+            persistence.read_segmentation,
+            id="float",
         ),
         pytest.param(
             {**SEGMENTATION, "parts": {"arm": []}},
@@ -79,30 +90,64 @@ POSE = {"format": "better_human.studio.pose", "format_version": 1}
             persistence.read_segmentation,
             id="empty",
         ),
-        pytest.param({**SEGMENTATION, "parts": {"leg": [-1]}}, "'leg'", persistence.read_segmentation, id="negative"),
-        pytest.param({"head": 3}, "is not a version-0 segmentation", persistence.read_segmentation, id="not_version_0"),
-        pytest.param({**SEGMENTATION}, "'parts' must map", persistence.read_segmentation, id="no_parts"),
         pytest.param(
-            {**POSE, "joint_names": ["a"], "q": ["x"]}, "'q' must be a list of numbers", persistence.read_pose, id="q"
+            {**SEGMENTATION, "parts": {"leg": [-1]}},
+            "'leg'",
+            persistence.read_segmentation,
+            id="negative",
         ),
         pytest.param(
-            {**POSE, "joint_names": "a", "q": [0.0]}, "'joint_names' must be", persistence.read_pose, id="names"
+            {"head": 3},
+            "is not a version-0 segmentation",
+            persistence.read_segmentation,
+            id="not_version_0",
+        ),
+        pytest.param(
+            {**SEGMENTATION},
+            "'parts' must map",
+            persistence.read_segmentation,
+            id="no_parts",
+        ),
+        pytest.param(
+            {**POSE, "joint_names": ["a"], "q": ["x"]},
+            "'q' must be a list of numbers",
+            persistence.read_pose,
+            id="q",
+        ),
+        pytest.param(
+            {**POSE, "joint_names": "a", "q": [0.0]},
+            "'joint_names' must be",
+            persistence.read_pose,
+            id="names",
         ),
     ],
 )
-def test_a_malformed_file_is_refused(tmp_path: Path, payload: dict, match: str, read) -> None:
+def test_a_malformed_file_is_refused(
+    tmp_path: Path, payload: dict, match: str, read
+) -> None:
     path = tmp_path / "bad.json"
     path.write_text(json.dumps(payload))
     with pytest.raises(FormatError, match=rf"{match}.*re-save it in the studio"):
         read(path)
 
 
-@pytest.mark.parametrize("payload", [[1, 2, 3], "abc", 5, None], ids=["list", "string", "number", "null"])
-@pytest.mark.parametrize("read", [persistence.read_pose, persistence.read_segmentation], ids=["pose", "segmentation"])
-def test_json_that_is_not_an_object_is_a_format_error(tmp_path: Path, payload: object, read) -> None:
+@pytest.mark.parametrize(
+    "payload", [[1, 2, 3], "abc", 5, None], ids=["list", "string", "number", "null"]
+)
+@pytest.mark.parametrize(
+    "read",
+    [persistence.read_pose, persistence.read_segmentation],
+    ids=["pose", "segmentation"],
+)
+def test_json_that_is_not_an_object_is_a_format_error(
+    tmp_path: Path, payload: object, read
+) -> None:
     path = tmp_path / "bad.json"
     path.write_text(json.dumps(payload))
-    with pytest.raises(FormatError, match=rf"bad\.json: .*{type(payload).__name__}.*re-save it in the studio"):
+    with pytest.raises(
+        FormatError,
+        match=rf"bad\.json: .*{type(payload).__name__}.*re-save it in the studio",
+    ):
         read(path)
 
 
@@ -113,23 +158,34 @@ def test_a_missing_file_is_an_argument_error(tmp_path: Path) -> None:
 
 def test_vertex_ids_outside_the_mesh_raise_naming_the_source() -> None:
     persistence.check_vertex_ids([0, 99], 100, source="seg.json")
-    with pytest.raises(ArgumentError, match=r"seg\.json: vertex ids \[100, 999\] are out of range .* 100 vertices"):
+    with pytest.raises(
+        ArgumentError,
+        match=r"seg\.json: vertex ids \[100, 999\] are out of range .* 100 vertices",
+    ):
         persistence.check_vertex_ids([0, 999, 100], 100, source="seg.json")
 
 
 @pytest.mark.parametrize(
     ("family", "num_vertices", "num_parts"),
-    [pytest.param("smpl", SMPL_NUM_VERTICES, 24, id="smpl"), pytest.param("smplx", SMPLX_NUM_VERTICES, 27, id="smplx")],
+    [
+        pytest.param("smpl", SMPL_NUM_VERTICES, 24, id="smpl"),
+        pytest.param("smplx", SMPLX_NUM_VERTICES, 27, id="smplx"),
+    ],
 )
 def test_builtin_segmentation(family: str, num_vertices: int, num_parts: int) -> None:
     parts = persistence.builtin_segmentation(family)
     assert len(parts) == num_parts
-    persistence.check_vertex_ids((vertex for ids in parts.values() for vertex in ids), num_vertices, source=family)
+    persistence.check_vertex_ids(
+        (vertex for ids in parts.values() for vertex in ids),
+        num_vertices,
+        source=family,
+    )
 
 
 def test_builtin_segmentation_of_another_family_raises() -> None:
     with pytest.raises(
-        UnknownNameError, match=r"unknown built-in segmentation 'mhr' \(valid names: \['smpl', 'smplx'\]\)"
+        UnknownNameError,
+        match=r"unknown built-in segmentation 'mhr' \(valid names: \['smpl', 'smplx'\]\)",
     ):
         persistence.builtin_segmentation("mhr")
 

@@ -102,27 +102,41 @@ def load_model_npz(
         )
     selected_schema = ModelSchema(
         name=schema.name,
-        fields={name: spec for name, spec in schema.fields.items() if name not in excluded},
+        fields={
+            name: spec for name, spec in schema.fields.items() if name not in excluded
+        },
         dimensions=schema.dimensions,
         format=schema.format,
     )
 
     names = set(selected_schema.fields)
     if schema.format is not None:
-        names |= set(header(schema.format))  # read even when excluded: the version selects the migrations
-    with model_path.open("rb") as file, _open_archive(file, model_path, schema.name) as archive:
+        names |= set(
+            header(schema.format)
+        )  # read even when excluded: the version selects the migrations
+    with (
+        model_path.open("rb") as file,
+        _open_archive(file, model_path, schema.name) as archive,
+    ):
         arrays = _read_archive_arrays(archive, names, schema.name, model_path)
         if schema.format is not None:
-            for name in past_fields(arrays, format=schema.format, source=str(model_path)):
+            for name in past_fields(
+                arrays, format=schema.format, source=str(model_path)
+            ):
                 if name in archive.files:
                     arrays[name] = np.asarray(archive[name])
     if schema.format is not None:
         arrays = upgrade(arrays, format=schema.format, source=str(model_path))
     validate(arrays, selected_schema, source=str(model_path))
-    return {name: _to_loaded_value(np.asarray(arrays[name])) for name in selected_schema.fields}
+    return {
+        name: _to_loaded_value(np.asarray(arrays[name]))
+        for name in selected_schema.fields
+    }
 
 
-def _open_archive(file: BinaryIO, model_path: Path, schema_name: str) -> np.lib.npyio.NpzFile:
+def _open_archive(
+    file: BinaryIO, model_path: Path, schema_name: str
+) -> np.lib.npyio.NpzFile:
     # The caller owns the open file: np.load leaks the file it opened itself when the zip directory is unreadable.
     try:
         archive = np.load(file, allow_pickle=False)

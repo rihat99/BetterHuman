@@ -43,7 +43,9 @@ OPACITY = 0.4
 
 def _clip(spec) -> tuple:
     """``(identity, state)``: five steps that bend one shoulder from 0 to 1 rad, with a heel contact frame."""
-    body = bh.HumanModel.from_spec(spec, density=None, contact_frames={"heel": (3387, None)})
+    body = bh.HumanModel.from_spec(
+        spec, density=None, contact_frames={"heel": (3387, None)}
+    )
     identity = body.bake()
     frames = 5
     tangent = torch.zeros(frames, identity.model.nv)
@@ -73,7 +75,11 @@ def _shown(layers, step: int) -> FakeServer:
 
 def _array(value) -> np.ndarray:
     """A copy of a layer's array, or of a ``RobotVisual``'s ``q`` tensor."""
-    return value.numpy().copy() if isinstance(value, torch.Tensor) else np.array(value, copy=True)
+    return (
+        value.numpy().copy()
+        if isinstance(value, torch.Tensor)
+        else np.array(value, copy=True)
+    )
 
 
 def _node(server: FakeServer, path: str):
@@ -83,12 +89,25 @@ def _node(server: FakeServer, path: str):
 def _drawn_skin(server: FakeServer, identity) -> torch.Tensor:
     """``(V, 3)``: the rest mesh skinned with the bind and current bone poses of the skinned node on ``server``, with
     every skin weight (viser keeps the four largest)."""
-    (node,) = [node for node in server.scene.nodes.values() if node.kind == "MeshSkinnedHandle"]
+    (node,) = [
+        node for node in server.scene.nodes.values() if node.kind == "MeshSkinnedHandle"
+    ]
     bones = identity.model.njoints
     wxyz = np.asarray(node.props["bone_wxyzs"])[:bones]
-    bind = np.concatenate([np.asarray(node.props["bone_positions"])[:bones], wxyz[:, [1, 2, 3, 0]]], axis=-1)
-    posed = np.stack([np.concatenate([bone.position, np.asarray(bone.wxyz)[[1, 2, 3, 0]]]) for bone in node.bones])
-    moved = se3.compose(torch.from_numpy(posed[:bones]).double(), se3.inverse(torch.from_numpy(bind).double()))
+    bind = np.concatenate(
+        [np.asarray(node.props["bone_positions"])[:bones], wxyz[:, [1, 2, 3, 0]]],
+        axis=-1,
+    )
+    posed = np.stack(
+        [
+            np.concatenate([bone.position, np.asarray(bone.wxyz)[[1, 2, 3, 0]]])
+            for bone in node.bones
+        ]
+    )
+    moved = se3.compose(
+        torch.from_numpy(posed[:bones]).double(),
+        se3.inverse(torch.from_numpy(bind).double()),
+    )
     weights = torch.zeros(len(identity.rest_vertices), bones, dtype=torch.float64)
     weights[:, identity.human.joint_ids] = identity.human.skin_matrix.double()
     vertices = torch.from_numpy(np.asarray(node.props["vertices"])).double()
@@ -98,12 +117,22 @@ def _drawn_skin(server: FakeServer, identity) -> torch.Tensor:
 def test_layers_have_one_frame_per_pose(clip) -> None:
     identity, state = clip
     layers = human_layers(state, frames=True, forces={"heel": torch.ones(5, 3)})
-    assert [layer.name for layer in layers] == ["mesh", "joints", "bones", "frames", "forces"]
+    assert [layer.name for layer in layers] == [
+        "mesh",
+        "joints",
+        "bones",
+        "frames",
+        "forces",
+    ]
     assert all(layer.nsteps == 5 for layer in layers)
     assert layers[0].vertices.shape == (5, identity.human.spec.num_vertices, 3)
     assert layers[1].centers.shape == (5, 24, 3)
     assert layers[2].points.shape == (5, 23, 2, 3)
-    np.testing.assert_allclose(layers[4].origins[2, 0], state.kinematics.frame_translations[2, -1].numpy(), atol=1e-6)
+    np.testing.assert_allclose(
+        layers[4].origins[2, 0],
+        state.kinematics.frame_translations[2, -1].numpy(),
+        atol=1e-6,
+    )
 
 
 def test_mesh_layer_draws_the_state(clip) -> None:
@@ -124,15 +153,27 @@ def test_skin_draws_the_state_in_a_robot_visual(clip) -> None:
     """The skinned node holds the identity's rest mesh and faces, the body colour and opacity, and its bones follow
     the model's joints at step ``K``."""
     identity, state = clip
-    visual = RobotVisual(identity.model, state.q, skin=skin(identity), hue=COLOR, opacity=OPACITY)
+    visual = RobotVisual(
+        identity.model, state.q, skin=skin(identity), hue=COLOR, opacity=OPACITY
+    )
     server = _shown([visual], K)
-    (node,) = [node for node in server.scene.nodes.values() if node.kind == "MeshSkinnedHandle"]
-    np.testing.assert_allclose(node.props["vertices"], identity.rest_vertices.numpy(), atol=1e-6)
-    np.testing.assert_array_equal(node.props["faces"], identity.human.spec.faces.numpy())
+    (node,) = [
+        node for node in server.scene.nodes.values() if node.kind == "MeshSkinnedHandle"
+    ]
+    np.testing.assert_allclose(
+        node.props["vertices"], identity.rest_vertices.numpy(), atol=1e-6
+    )
+    np.testing.assert_array_equal(
+        node.props["faces"], identity.human.spec.faces.numpy()
+    )
     np.testing.assert_array_equal(node.props["color"], _uint8(COLOR))
     assert node.props["opacity"] == pytest.approx(OPACITY)
-    positions = np.stack([bone.position for bone in node.bones[: identity.model.njoints]])
-    np.testing.assert_allclose(positions, state.kinematics.joint_poses[K, :, :3].numpy(), atol=1e-6)
+    positions = np.stack(
+        [bone.position for bone in node.bones[: identity.model.njoints]]
+    )
+    np.testing.assert_allclose(
+        positions, state.kinematics.joint_poses[K, :, :3].numpy(), atol=1e-6
+    )
 
 
 @pytest.mark.parametrize(
@@ -149,18 +190,37 @@ def test_skinned_layer_matches_state_vertices(family: str) -> None:
     """What the browser skins (bind and bone poses of the skinned node, every skin weight) equals BetterHuman's
     linear blend skinning without correctives, and the exact vertices up to the largest corrective + 1 mm."""
     spec = {
-        "smplx_real": lambda: bh.families.smplx(weight_path("smplx", "SMPLX_NEUTRAL.npz")),
+        "smplx_real": lambda: bh.families.smplx(
+            weight_path("smplx", "SMPLX_NEUTRAL.npz")
+        ),
         "mhr": lambda: bh.families.mhr(lod=1),
     }.get(family, lambda: random_weight_spec(family))()
     identity = bh.HumanModel.from_spec(spec, density=None).bake()
-    q = torch.stack([identity.model.random_configuration(generator=torch.Generator().manual_seed(k)) for k in range(4)])
+    q = torch.stack(
+        [
+            identity.model.random_configuration(
+                generator=torch.Generator().manual_seed(k)
+            )
+            for k in range(4)
+        ]
+    )
     state = identity.forward(q)
-    drawn = _drawn_skin(_shown([RobotVisual(identity.model, q, skin=skin(identity))], K), identity)
-    weights, affines = identity.human.skin_matrix.double(), state.skin_affines[K].double()
+    drawn = _drawn_skin(
+        _shown([RobotVisual(identity.model, q, skin=skin(identity))], K), identity
+    )
+    weights, affines = (
+        identity.human.skin_matrix.double(),
+        state.skin_affines[K].double(),
+    )
     rest = identity.rest_vertices.double()
-    expected = torch.einsum("vj,jab,vb->va", weights, affines[..., :3], rest) + weights @ affines[..., 3]
+    expected = (
+        torch.einsum("vj,jab,vb->va", weights, affines[..., :3], rest)
+        + weights @ affines[..., 3]
+    )
     error = (drawn - expected).abs().max().item()
-    assert error <= SKINNED_TOLERANCE_M, f"{family}: drawn skin vs linear blend skinning {error:.3e} m"
+    assert error <= SKINNED_TOLERANCE_M, (
+        f"{family}: drawn skin vs linear blend skinning {error:.3e} m"
+    )
     corrective = (state.rest_vertices()[K] - identity.rest_vertices).abs().max().item()
     assert (drawn - state.vertices[K].double()).abs().max().item() < corrective + 1e-3
 
@@ -190,14 +250,23 @@ def test_skeleton_layers_draw_the_native_skeleton(clip) -> None:
     translations = state.joint_translations[K].numpy()
     np.testing.assert_allclose(joints.centers[K], translations, atol=1e-6)
     assert np.all(joints.radii == np.float32(0.02))
-    expected = np.stack([[translations[j], translations[parents[j]]] for j in range(1, 24)])
+    expected = np.stack(
+        [[translations[j], translations[parents[j]]] for j in range(1, 24)]
+    )
     np.testing.assert_allclose(bones.points[K], expected, atol=1e-6)
     server = _shown([joints, bones], K)
     spheres = _node(server, "joints/spheres")
     np.testing.assert_allclose(spheres.batched_positions, translations, atol=1e-6)
-    srgb = (np.asarray(HUMAN_THEME.accent) * 255 + 0.5).astype(np.uint8) / 255  # viser reads these as linear
-    accent = np.where(srgb <= 0.04045, srgb / 12.92, ((srgb + 0.055) / 1.055) ** 2.4) * 255 + 0.5
-    np.testing.assert_array_equal(spheres.props["batched_colors"][0], accent.astype(np.uint8))
+    srgb = (np.asarray(HUMAN_THEME.accent) * 255 + 0.5).astype(
+        np.uint8
+    ) / 255  # viser reads these as linear
+    accent = (
+        np.where(srgb <= 0.04045, srgb / 12.92, ((srgb + 0.055) / 1.055) ** 2.4) * 255
+        + 0.5
+    )
+    np.testing.assert_array_equal(
+        spheres.props["batched_colors"][0], accent.astype(np.uint8)
+    )
     np.testing.assert_allclose(_node(server, "bones/lines").points, expected, atol=1e-6)
 
 
@@ -223,7 +292,11 @@ def test_forces_layer_draws_scaled_forces_at_the_frames(clip) -> None:
 def test_forces_layer_takes_frame_names(clip) -> None:
     _, state = clip
     layer = forces_layer(state, ["heel"], forces=torch.ones(5, 1, 3))
-    np.testing.assert_allclose(layer.origins[:, 0], state.kinematics.frame_translations[:, -1].numpy(), atol=1e-6)
+    np.testing.assert_allclose(
+        layer.origins[:, 0],
+        state.kinematics.frame_translations[:, -1].numpy(),
+        atol=1e-6,
+    )
     with pytest.raises(UnknownNameError):
         forces_layer(state, ["toe"], forces=torch.ones(5, 1, 3))
     with pytest.raises(ShapeError, match="len\\(frame_names\\) = 1"):
@@ -234,12 +307,19 @@ def test_forces_layer_takes_frame_names(clip) -> None:
 
 def test_human_layers_hold_a_constant_force_at_every_step(clip) -> None:
     _, state = clip
-    forces = {"heel": torch.arange(1.0, 16.0).reshape(5, 3), "pelvis": torch.tensor([0.0, 9.0, 0.0])}
+    forces = {
+        "heel": torch.arange(1.0, 16.0).reshape(5, 3),
+        "pelvis": torch.tensor([0.0, 9.0, 0.0]),
+    }
     arrows = human_layers(state, mesh=None, skeleton=False, forces=forces)[0]
-    np.testing.assert_allclose(arrows.vectors[K], np.stack([forces["heel"][K], forces["pelvis"]]), atol=1e-9)
+    np.testing.assert_allclose(
+        arrows.vectors[K], np.stack([forces["heel"][K], forces["pelvis"]]), atol=1e-9
+    )
     assert arrows.scale == pytest.approx(1e-3)
     with pytest.raises(ShapeError, match="one T"):
-        human_layers(state, forces={"heel": torch.ones(5, 3), "pelvis": torch.ones(4, 3)})
+        human_layers(
+            state, forces={"heel": torch.ones(5, 3), "pelvis": torch.ones(4, 3)}
+        )
     with pytest.raises(TypeError, match="torch.Tensor"):
         human_layers(state, forces={"heel": np.ones(3)})
 
@@ -254,42 +334,75 @@ def test_human_view_updates_every_layer_and_the_viewer(clip, mesh: str) -> None:
     expected = {
         (joints, "centers"): moved.joint_translations,
         (frames, "poses"): moved.frame_poses,
-        **({(body, "vertices"): moved.vertices} if mesh == "exact" else {(body, "q"): moved.q}),
+        **(
+            {(body, "vertices"): moved.vertices}
+            if mesh == "exact"
+            else {(body, "q"): moved.q}
+        ),
     }
     before = {key: _array(getattr(*key)) for key in expected}
     view.update(moved)
     for (layer, field), value in expected.items():
         drawn = _array(getattr(layer, field))
-        np.testing.assert_allclose(drawn[0], value.numpy(), atol=1e-6, err_msg=f"{layer.name}.{field}")
-        assert np.abs(drawn - before[layer, field]).max() > 1e-3, f"{layer.name}.{field} did not move"
+        np.testing.assert_allclose(
+            drawn[0], value.numpy(), atol=1e-6, err_msg=f"{layer.name}.{field}"
+        )
+        assert np.abs(drawn - before[layer, field]).max() > 1e-3, (
+            f"{layer.name}.{field} did not move"
+        )
     assert bones.points.shape == (1, 23, 2, 3)
     # The view pushed the pose itself: the browser's joints moved without a viewer.show().
-    np.testing.assert_allclose(_node(server, "joints/spheres").batched_positions, moved.joint_translations, atol=1e-6)
+    np.testing.assert_allclose(
+        _node(server, "joints/spheres").batched_positions,
+        moved.joint_translations,
+        atol=1e-6,
+    )
     with pytest.raises(ShapeError, match="single pose"):
         HumanView(state)
 
 
 def test_human_view_refuses_a_clip_or_another_body_and_writes_nothing(clip) -> None:
     identity, state = clip
-    view = HumanView(identity.forward(identity.model.q_neutral), mesh="skinned", frames=True)
+    view = HumanView(
+        identity.forward(identity.model.q_neutral), mesh="skinned", frames=True
+    )
     other = bh.HumanModel.from_spec(random_weight_spec("smplx"), density=None).bake()
-    before = [_array(array) for array in (view.layers[0].q, view.layers[1].centers, view.layers[3].poses)]
+    before = [
+        _array(array)
+        for array in (view.layers[0].q, view.layers[1].centers, view.layers[3].poses)
+    ]
     for refused in (state, other.forward(other.model.q_neutral)):
         with pytest.raises(ShapeError, match="single pose of the drawn body"):
             view.update(refused)
-    after = [_array(array) for array in (view.layers[0].q, view.layers[1].centers, view.layers[3].poses)]
+    after = [
+        _array(array)
+        for array in (view.layers[0].q, view.layers[1].centers, view.layers[3].poses)
+    ]
     assert all(np.array_equal(old, new) for old, new in zip(before, after, strict=True))
 
 
 def test_bounds_for_camera_fitting(clip) -> None:
     _, state = clip
-    for layer in [*human_layers(state, frames=True), *human_layers(state, mesh="skinned", skeleton=False)]:
+    for layer in [
+        *human_layers(state, frames=True),
+        *human_layers(state, mesh="skinned", skeleton=False),
+    ]:
         low, high = layer.bounds(2)
         assert low.shape[-1] == high.shape[-1] == 3 and np.all(low <= high), layer.name
 
 
 def test_layers_reach_the_stand_in_server(clip) -> None:
     _, state = clip
-    server = _shown(human_layers(state, mesh="skinned", frames=True, forces={"heel": torch.ones(5, 3)}), K)
+    server = _shown(
+        human_layers(
+            state, mesh="skinned", frames=True, forces={"heel": torch.ones(5, 3)}
+        ),
+        K,
+    )
     kinds = {node.kind for node in server.scene.nodes.values()}
-    assert {"MeshSkinnedHandle", "BatchedAxesHandle", "LineSegmentsHandle", "ArrowsHandle"} <= kinds, kinds
+    assert {
+        "MeshSkinnedHandle",
+        "BatchedAxesHandle",
+        "LineSegmentsHandle",
+        "ArrowsHandle",
+    } <= kinds, kinds

@@ -22,7 +22,9 @@ def flame_path(tmp_path: Path) -> Path:
 
 
 def _body(path: Path, **options: int) -> bh.HumanModel:
-    return bh.HumanModel.from_spec(bh.families.flame(path, dtype=torch.float64, **options), density=None)
+    return bh.HumanModel.from_spec(
+        bh.families.flame(path, dtype=torch.float64, **options), density=None
+    )
 
 
 def test_load(flame_path: Path) -> None:
@@ -45,9 +47,13 @@ def test_widths_slice_and_validate(flame_path: Path) -> None:
 
 def test_expression_stream_moves_vertices_and_joints(flame_path: Path) -> None:
     expression = torch.full((50,), 2.0, dtype=torch.float64)
-    identity, q, stream = bh.from_classic(_body(flame_path), FLAMEClassic(expression=expression))
+    identity, q, stream = bh.from_classic(
+        _body(flame_path), FLAMEClassic(expression=expression)
+    )
     torch.testing.assert_close(q[3:], identity.model.q_neutral[3:], atol=0, rtol=0)
     neutral = identity.forward(q)
     expressive = identity.forward(q, stream)
     assert (expressive.vertices - neutral.vertices).abs().max() > 1e-4
-    assert (expressive.joint_translations - neutral.joint_translations).abs().max() > 1e-6
+    assert (
+        expressive.joint_translations - neutral.joint_translations
+    ).abs().max() > 1e-6

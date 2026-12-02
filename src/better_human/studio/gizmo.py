@@ -39,7 +39,10 @@ class GizmoController:
 
     def handle_for(self, joint: int) -> JointHandle | None:
         """Return the pose handle of native joint ``joint``, or ``None`` if it has no degree of freedom."""
-        return next((handle for handle in self.session.handles if handle.native_index == joint), None)
+        return next(
+            (handle for handle in self.session.handles if handle.native_index == joint),
+            None,
+        )
 
     def select(self, joint: int | None) -> None:
         """Bind the gizmo to native joint ``joint`` (``None`` clears it)."""
@@ -73,7 +76,9 @@ class GizmoController:
     def _world_pose(self, joint: int) -> np.ndarray:
         return self.session.joint_poses[joint].detach().cpu().numpy().astype(np.float32)
 
-    def _drag_locked(self, gizmo: PoseGizmo, handle: JointHandle, pose: np.ndarray) -> None:
+    def _drag_locked(
+        self, gizmo: PoseGizmo, handle: JointHandle, pose: np.ndarray
+    ) -> None:
         # Drags arrive on the gizmo's worker thread and take the viewer's lock first, as the sidebar's callbacks do.
         # ``clear`` joins that thread while it may hold the lock, so the worker waits in slices and gives up once its
         # gizmo was cleared.
@@ -89,7 +94,9 @@ class GizmoController:
 
     def _on_drag(self, handle: JointHandle, pose: np.ndarray) -> None:
         world_old = self.session.joint_poses[handle.native_index]
-        world_new = torch.as_tensor(pose, dtype=world_old.dtype, device=world_old.device)
+        world_new = torch.as_tensor(
+            pose, dtype=world_old.dtype, device=world_old.device
+        )
         if handle.kind == "free_flyer":
             self.session.move_root(handle, world_old, world_new)
         else:
@@ -98,5 +105,9 @@ class GizmoController:
     def _on_change(self, kind: ChangeKind) -> None:
         if kind == "body":
             self.clear()
-        elif kind in ("pose", "shape") and self.gizmo is not None and self.joint is not None:
+        elif (
+            kind in ("pose", "shape")
+            and self.gizmo is not None
+            and self.joint is not None
+        ):
             self.gizmo.pose = self._world_pose(self.joint)

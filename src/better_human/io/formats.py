@@ -47,7 +47,9 @@ class FormatError(BetterRobotError, ValueError):
     """A file is not the format its reader expects, is a later version than this BetterHuman reads, or is malformed."""
 
 
-def check_format(data: Mapping[str, Any], *, format: str, version: int, source: str = "<mapping>") -> None:
+def check_format(
+    data: Mapping[str, Any], *, format: str, version: int, source: str = "<mapping>"
+) -> None:
     """Raise :class:`FormatError` unless ``data`` names ``format`` at a ``format_version`` from 1 to ``version``.
 
     :param data: the fields of one file; ``data["format"]`` and ``data["format_version"]`` are read.
@@ -62,11 +64,15 @@ def check_format(data: Mapping[str, Any], *, format: str, version: int, source: 
             f"Pass a {format} file, or {_fix(format, "reconvert it with this version's converter")}."
         )
     if "format_version" not in data:
-        fix = _fix(format, "write it with this version's writer or converter").capitalize()
+        fix = _fix(
+            format, "write it with this version's writer or converter"
+        ).capitalize()
         raise FormatError(f"{source}: a {format} file without format_version. {fix}.")
     found_version = _version(data, format=format, source=source)
     if found_version < 1:
-        fix = _fix(format, "write it with this version's writer or converter").capitalize()
+        fix = _fix(
+            format, "write it with this version's writer or converter"
+        ).capitalize()
         raise FormatError(
             f"{source}: a {format} file that names its format is format_version 1 or later, got {found_version}; "
             f"version 0 is the file without a header. {fix}."
@@ -78,7 +84,9 @@ def check_format(data: Mapping[str, Any], *, format: str, version: int, source: 
         )
 
 
-def upgrade(fields: Mapping[str, Any], *, format: str, source: str = "<mapping>") -> dict[str, Any]:
+def upgrade(
+    fields: Mapping[str, Any], *, format: str, source: str = "<mapping>"
+) -> dict[str, Any]:
     """``fields`` migrated in memory to the latest version of ``format``, then checked by :func:`check_format`.
 
     A file that names its ``format`` is checked before any migration, so a file of another format is refused rather
@@ -97,8 +105,13 @@ def upgrade(fields: Mapping[str, Any], *, format: str, source: str = "<mapping>"
     latest = LATEST[format]
     if "format" in fields:
         check_format(fields, format=format, version=latest, source=source)
-    elif "format_version" in fields and _version(fields, format=format, source=source) < 1:
-        fix = _fix(format, "write it with this version's writer or converter").capitalize()
+    elif (
+        "format_version" in fields
+        and _version(fields, format=format, source=source) < 1
+    ):
+        fix = _fix(
+            format, "write it with this version's writer or converter"
+        ).capitalize()
         raise FormatError(
             f"{source}: a {format} file with format_version {fields['format_version']} and no format; version 0 is "
             f"the file without a header. {fix}."
@@ -112,7 +125,11 @@ def upgrade(fields: Mapping[str, Any], *, format: str, source: str = "<mapping>"
                 f"{source}: {format} format_version {version} has no migration to version {latest}. "
                 f"{_UNMIGRATABLE.get((format, version), fix)}."
             )
-        missing = [name for name in PAST_FIELDS.get((format, version), ()) if name not in upgraded]
+        missing = [
+            name
+            for name in PAST_FIELDS.get((format, version), ())
+            if name not in upgraded
+        ]
         if missing:
             raise FormatError(
                 f"{source}: a {format} format_version {version} file without its field(s) {missing}, which the "
@@ -125,13 +142,23 @@ def upgrade(fields: Mapping[str, Any], *, format: str, source: str = "<mapping>"
 
 def _mhr_v1_to_v2(fields: Mapping[str, Any]) -> dict[str, Any]:
     """v2 adds ``format`` and ``provenance``; a v1 archive keeps its arrays and gains provenance ``"unknown (v1)"``."""
-    return {**fields, "format": np.str_(MHR), "format_version": np.int64(2), "provenance": np.str_("unknown (v1)")}
+    return {
+        **fields,
+        "format": np.str_(MHR),
+        "format_version": np.int64(2),
+        "provenance": np.str_("unknown (v1)"),
+    }
 
 
 def _soma_v1_to_v2(fields: Mapping[str, Any]) -> dict[str, Any]:
     """v2 adds ``format``, and v1's provenance JSON ``source`` (asset commit, tag, sha256) becomes ``provenance``."""
     kept = {name: value for name, value in fields.items() if name != "source"}
-    return {**kept, "format": np.str_(SOMA), "format_version": np.int64(2), "provenance": np.str_(fields["source"])}
+    return {
+        **kept,
+        "format": np.str_(SOMA),
+        "format_version": np.int64(2),
+        "provenance": np.str_(fields["source"]),
+    }
 
 
 def _frame_set_v0_to_v1(fields: Mapping[str, Any]) -> dict[str, Any]:
@@ -161,7 +188,10 @@ MIGRATIONS: dict[tuple[str, int], Callable[[Mapping[str, Any]], dict[str, Any]]]
 
 #: ``(format, version) -> why`` no migration can exist, and how the user gets the file's content back.
 _UNMIGRATABLE: dict[tuple[str, int], str] = {
-    (_STUDIO_POSE, 0): "A version-0 pose has no joint_names, and no migration can recover them from the file: pose "
+    (
+        _STUDIO_POSE,
+        0,
+    ): "A version-0 pose has no joint_names, and no migration can recover them from the file: pose "
     "the model again in the studio and save it",
 }
 
@@ -169,7 +199,9 @@ _UNMIGRATABLE: dict[tuple[str, int], str] = {
 PAST_FIELDS: dict[tuple[str, int], tuple[str, ...]] = {(SOMA, 1): ("source",)}
 
 
-def past_fields(fields: Mapping[str, Any], *, format: str, source: str = "<mapping>") -> tuple[str, ...]:
+def past_fields(
+    fields: Mapping[str, Any], *, format: str, source: str = "<mapping>"
+) -> tuple[str, ...]:
     """The fields a reader reads besides the latest schema's, for the version ``fields`` names: v1 SOMA's ``source``."""
     return PAST_FIELDS.get((format, _version(fields, format=format, source=source)), ())
 
@@ -183,11 +215,19 @@ def _version(fields: Mapping[str, Any], *, format: str, source: str) -> int:
         version = None
     # operator.index reads a bool as 0 or 1, but a JSON true is not a version.
     if version is None or isinstance(value, bool):
-        fix = _fix(format, "write the file with this version's writer or converter").capitalize()
-        raise FormatError(f"{source}: {format} format_version {value!r} is not an integer. {fix}.")
+        fix = _fix(
+            format, "write the file with this version's writer or converter"
+        ).capitalize()
+        raise FormatError(
+            f"{source}: {format} format_version {value!r} is not an integer. {fix}."
+        )
     return version
 
 
 def _fix(format: str, converter: str) -> str:
     """The fix a refusal of a ``format`` file names: ``converter``, or "re-save it in the studio" for a studio file."""
-    return "re-save it in the studio" if format in (_STUDIO_SEGMENTATION, _STUDIO_POSE) else converter
+    return (
+        "re-save it in the studio"
+        if format in (_STUDIO_SEGMENTATION, _STUDIO_POSE)
+        else converter
+    )

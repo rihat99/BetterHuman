@@ -34,8 +34,14 @@ def _callables() -> dict[str, Callable[..., object]]:
     """Each public function, class (its constructor) and method once, under the first path that lists it."""
     found: dict[int, tuple[str, Callable[..., object]]] = {}
     for path, listed in public_objects("better_human").items():
-        value = listed.__func__ if isinstance(listed, staticmethod | classmethod) else listed
-        if inspect.isfunction(value) or (inspect.isclass(value) and inspect.isfunction(value.__init__)):
+        value = (
+            listed.__func__
+            if isinstance(listed, staticmethod | classmethod)
+            else listed
+        )
+        if inspect.isfunction(value) or (
+            inspect.isclass(value) and inspect.isfunction(value.__init__)
+        ):
             found.setdefault(id(value), (path, value))
     return dict(found.values())
 
@@ -45,9 +51,12 @@ def _positional_count(function: Callable[..., object]) -> int:
     if parameters and parameters[0].name in {"self", "cls"}:
         parameters = parameters[1:]
     named = sum(
-        parameter.kind in (parameter.POSITIONAL_ONLY, parameter.POSITIONAL_OR_KEYWORD) for parameter in parameters
+        parameter.kind in (parameter.POSITIONAL_ONLY, parameter.POSITIONAL_OR_KEYWORD)
+        for parameter in parameters
     )
-    variadic = any(parameter.kind is parameter.VAR_POSITIONAL for parameter in parameters)
+    variadic = any(
+        parameter.kind is parameter.VAR_POSITIONAL for parameter in parameters
+    )
     return named + (MAX_POSITIONAL + 1) * variadic
 
 
@@ -81,7 +90,8 @@ def test_load_shows_every_option_and_dispatches_to_every_family_loader() -> None
         name: getattr(bh.families, name)
         for name in bh.families.__all__
         if inspect.isfunction(getattr(bh.families, name))
-        and next(iter(inspect.signature(getattr(bh.families, name)).parameters)) == "path"
+        and next(iter(inspect.signature(getattr(bh.families, name)).parameters))
+        == "path"
     }
     assert bh._LOADERS == loaders
     with pytest.raises(UnknownNameError, match="smplxx"):

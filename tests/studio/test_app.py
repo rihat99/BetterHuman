@@ -35,10 +35,14 @@ from tests.support.random_archives import random_weight_spec
 
 @pytest.fixture
 def studio(tmp_path: Path):
-    return HumanStudio(server=FakeServer(), data_root=tmp_path, generator=np.random.default_rng(0))
+    return HumanStudio(
+        server=FakeServer(), data_root=tmp_path, generator=np.random.default_rng(0)
+    )
 
 
-SMPL_RANDOM = Path(__file__).parents[1] / "support" / "random_weights" / "smpl_random.npz"
+SMPL_RANDOM = (
+    Path(__file__).parents[1] / "support" / "random_weights" / "smpl_random.npz"
+)
 
 
 @pytest.fixture
@@ -55,7 +59,11 @@ def random_models(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 @pytest.fixture
 def random_studio(tmp_path: Path, random_models: Path) -> HumanStudio:
     """The app on the random SMPL archive."""
-    return HumanStudio(server=FakeServer(), data_root=tmp_path / "data", generator=np.random.default_rng(0))
+    return HumanStudio(
+        server=FakeServer(),
+        data_root=tmp_path / "data",
+        generator=np.random.default_rng(0),
+    )
 
 
 def test_the_studio_runs_on_the_stand_in_server(random_studio: HumanStudio) -> None:
@@ -74,13 +82,18 @@ def test_the_studio_runs_on_the_stand_in_server(random_studio: HumanStudio) -> N
     studio.frames.add_at(studio.session.vertices[100].detach().numpy())
     studio.frames.save("frames")
     path = studio.save_pose("pose")
-    saved = sorted(file.relative_to(studio.paths.root).parts for file in studio.paths.root.rglob("*.json"))
+    saved = sorted(
+        file.relative_to(studio.paths.root).parts
+        for file in studio.paths.root.rglob("*.json")
+    )
     assert saved == [
         ("frames", "smpl_neutral", "frames.json"),
         ("poses", "smpl_neutral", "pose.json"),
         ("segmentations", "smpl_neutral", "builtin.json"),
     ]
-    assert json.loads(path.read_text())["joint_names"] == list(studio.session.identity.model.joint_names)
+    assert json.loads(path.read_text())["joint_names"] == list(
+        studio.session.identity.model.joint_names
+    )
 
 
 def test_every_control_drives_the_state_it_names(random_studio: HumanStudio) -> None:
@@ -114,7 +127,9 @@ def _fire(studio: HumanStudio, fired: list[Any], control: Any, *value: object) -
 def _control(studio: HumanStudio, label: str) -> Any:
     """The one control labelled ``label`` that was not removed: a rebuilt layer leaves its removed controls behind."""
     (control,) = [
-        control for control in studio.viewer.server.gui.controls if control.name == label and not control.removed
+        control
+        for control in studio.viewer.server.gui.controls
+        if control.name == label and not control.removed
     ]
     return control
 
@@ -126,11 +141,15 @@ def _body_section(studio: HumanStudio, fire: Any) -> None:
         fire(f"betas[{k}]", 0.5 * (k + 1))
         assert session.shape["betas"][k].item() == 0.5 * (k + 1)
     fire("Reset betas")
-    assert not session.shape["betas"].any() and _control(studio, "betas[0]").value == 0.0
+    assert (
+        not session.shape["betas"].any() and _control(studio, "betas[0]").value == 0.0
+    )
     fire("Random betas")
     drawn = [_control(studio, f"betas[{k}]").value for k in range(10)]
     assert any(drawn) and session.shape["betas"][:10].tolist() == pytest.approx(drawn)
-    _control(studio, "Density table").value = "uniform 1000 kg/m^3"  # the app starts at "Dempster"
+    _control(
+        studio, "Density table"
+    ).value = "uniform 1000 kg/m^3"  # the app starts at "Dempster"
     fire("Apply density")
     assert studio.density == 1000.0 and session.body.density.tolist() == 1000.0
     _control(studio, "Density table").value = "Dempster"
@@ -176,7 +195,9 @@ def _display_section(studio: HumanStudio, fire: Any) -> None:
     assert studio.opacity == 0.6 and studio.layers.mesh.opacity == pytest.approx(0.6)
     assert mesh_node.opacity == pytest.approx(0.6)
     fire("Joint radius", 0.03)
-    assert studio.layers.radius == 0.03 and np.all(studio.layers.joints.radii == np.float32(0.03))
+    assert studio.layers.radius == 0.03 and np.all(
+        studio.layers.joints.radii == np.float32(0.03)
+    )
     fire("Explode", 0.5)
     assert studio.layers.explode == 0.5
     fire("Explode", 0.0)
@@ -190,18 +211,29 @@ def _segment_section(studio: HumanStudio, fire: Any) -> None:
     fire("Load built-in")
     assert len(session.part_names) == 24
     fire("Colour", "segmentation")
-    assert studio.layers.mode == "segmentation" and scene.nodes["/body/mesh/mesh"].kind == "GlbHandle"
+    assert (
+        studio.layers.mode == "segmentation"
+        and scene.nodes["/body/mesh/mesh"].kind == "GlbHandle"
+    )
     assert len(np.unique(studio.layers.mesh.colors, axis=0)) == 24
     fire("Colour", "parts")
     assert studio.layers.mode == "parts"
-    neutral = session.identity.forward(session.identity.model.q_neutral).vertices.detach()
-    for index, (part, used, _, _) in enumerate(studio_layers.part_meshes(session, neutral)[0]):
+    neutral = session.identity.forward(
+        session.identity.model.q_neutral
+    ).vertices.detach()
+    for index, (part, used, _, _) in enumerate(
+        studio_layers.part_meshes(session, neutral)[0]
+    ):
         # A part mesh rides its joint rigidly: at the neutral pose it lies on the posed mesh.
         node = scene.nodes[f"/body/mesh/mesh_{index}"]
         wxyz = np.asarray(node.wxyz, dtype=np.float32)
         rotation = so3.to_matrix(torch.from_numpy(wxyz[[1, 2, 3, 0]])).numpy()
-        world = node.props["vertices"][: len(used)] @ rotation.T + np.asarray(node.position)
-        np.testing.assert_allclose(world, neutral[used].numpy(), atol=1e-4, err_msg=f"part {part}")
+        world = node.props["vertices"][: len(used)] @ rotation.T + np.asarray(
+            node.position
+        )
+        np.testing.assert_allclose(
+            world, neutral[used].numpy(), atol=1e-4, err_msg=f"part {part}"
+        )
     fire("Colour", "skin")
     fire("Part", session.part_names[3])
     assert studio.segment.part == session.part_names[3]
@@ -227,8 +259,14 @@ def _segment_section(studio: HumanStudio, fire: Any) -> None:
     fire("Part", "blob")
     fire("Marquee select")
     assert _pointer_events(studio) == ["rect-select"]
-    camera = SimpleNamespace(position=(0.0, -0.3, 4.0), wxyz=(0.0, 0.0, 1.0, 0.0), fov=1.0, aspect=1.0)
-    rect = SimpleNamespace(client=SimpleNamespace(camera=camera), screen_min=(0.0, 0.0), screen_max=(1.0, 1.0))
+    camera = SimpleNamespace(
+        position=(0.0, -0.3, 4.0), wxyz=(0.0, 0.0, 1.0, 0.0), fov=1.0, aspect=1.0
+    )
+    rect = SimpleNamespace(
+        client=SimpleNamespace(camera=camera),
+        screen_min=(0.0, 0.0),
+        screen_max=(1.0, 1.0),
+    )
     _pointer(studio, "rect-select")(rect)
     assert bool((session.part_ids == session.part_names.index("blob")).all())
     assert _pointer_events(studio) == ["click"]
@@ -261,7 +299,10 @@ def _frames_section(studio: HumanStudio, fire: Any) -> None:
     fire("Export as config")
     exported: dict[str, Any] = {}
     exec(studio.frames.snippet, {}, exported)  # noqa: S102 - the snippet is the studio's own output
-    assert exported["contact_frames"]["toe"] == (session.frame_set["toe"].vertex, session.body.spec.joint_names[1])
+    assert exported["contact_frames"]["toe"] == (
+        session.frame_set["toe"].vertex,
+        session.body.spec.joint_names[1],
+    )
     assert studio.frames.snippet in studio.frames.export_box.content
     fire("Delete")
     assert list(session.frame_set) == [second]
@@ -277,7 +318,11 @@ def _layers_folder(studio: HumanStudio, fire: Any) -> None:
     """The viewer's Layers checkboxes, one per tag."""
     gui = studio.viewer.server.gui
     for tag in ("body", "skeleton", "selection", "frames"):
-        (box,) = [c for c in gui.controls if c.name == tag.capitalize() and c.kind == "GuiCheckboxHandle"]
+        (box,) = [
+            c
+            for c in gui.controls
+            if c.name == tag.capitalize() and c.kind == "GuiCheckboxHandle"
+        ]
         tagged = [layer for layer in studio.viewer.layers if tag in layer.tags]
         fire(box, False)
         assert tagged and not any(layer.visible for layer in tagged)
@@ -294,7 +339,9 @@ def _model_section(studio: HumanStudio, fire: Any, fired: list[Any]) -> None:
     fire("Family", "smpl")
     assert not _control(studio, "Gender").disabled and _control(studio, "LOD").disabled
     unfired = [
-        control.name for control in gui.controls if not control.removed and control.callbacks and control not in fired
+        control.name
+        for control in gui.controls
+        if not control.removed and control.callbacks and control not in fired
     ]
     assert unfired == ["Load"]
     _control(studio, "Gender").value = "female"
@@ -312,24 +359,39 @@ def test_an_error_that_is_not_the_users_escapes_the_callback(
         _control(random_studio, "Reset pose").fire()
 
 
-def test_the_same_seed_draws_the_same_shape(random_studio: HumanStudio, tmp_path: Path) -> None:
-    other = HumanStudio(server=FakeServer(), data_root=tmp_path / "other", generator=np.random.default_rng(0))
+def test_the_same_seed_draws_the_same_shape(
+    random_studio: HumanStudio, tmp_path: Path
+) -> None:
+    other = HumanStudio(
+        server=FakeServer(),
+        data_root=tmp_path / "other",
+        generator=np.random.default_rng(0),
+    )
     for studio in (random_studio, other):
         _control(studio, "Random betas").fire()
     assert torch.equal(random_studio.session.vertices, other.session.vertices)
 
 
-def test_a_pose_saved_on_other_joints_is_refused_on_the_status_line(random_studio: HumanStudio) -> None:
+def test_a_pose_saved_on_other_joints_is_refused_on_the_status_line(
+    random_studio: HumanStudio,
+) -> None:
     path = random_studio.save_pose("pose")
     payload = json.loads(path.read_text())
     path.write_text(json.dumps({**payload, "joint_names": payload["joint_names"][:-1]}))
-    with pytest.raises(ArgumentError, match="follows other joints than the smpl_neutral model's"):
+    with pytest.raises(
+        ArgumentError, match="follows other joints than the smpl_neutral model's"
+    ):
         random_studio.load_pose("pose")
     _load(random_studio, random_studio.saved_poses, "pose", "Load pose")
-    assert random_studio.status.startswith("ArgumentError: ") and "other joints" in random_studio.status
+    assert (
+        random_studio.status.startswith("ArgumentError: ")
+        and "other joints" in random_studio.status
+    )
 
 
-def test_a_pose_of_another_length_is_refused_and_leaves_the_session_unchanged(random_studio: HumanStudio) -> None:
+def test_a_pose_of_another_length_is_refused_and_leaves_the_session_unchanged(
+    random_studio: HumanStudio,
+) -> None:
     studio = random_studio
     nq = studio.session.identity.model.nq
     path = studio.save_pose("short")
@@ -337,13 +399,18 @@ def test_a_pose_of_another_length_is_refused_and_leaves_the_session_unchanged(ra
     path.write_text(json.dumps({**payload, "q": payload["q"][:-1]}))
     q = studio.session.q.clone()
     _load(studio, studio.saved_poses, "short", "Load pose")
-    assert studio.status.startswith("ArgumentError: ") and f"holds {nq - 1} values of q" in studio.status
+    assert (
+        studio.status.startswith("ArgumentError: ")
+        and f"holds {nq - 1} values of q" in studio.status
+    )
     assert "re-save it in the studio" in studio.status
     assert torch.equal(studio.session.q, q) and torch.equal(studio.session.state.q, q)
     assert len(json.loads(studio.save_pose("after").read_text())["q"]) == nq
 
 
-def test_a_refused_pose_edit_leaves_the_session_unchanged(random_studio: HumanStudio) -> None:
+def test_a_refused_pose_edit_leaves_the_session_unchanged(
+    random_studio: HumanStudio,
+) -> None:
     session = random_studio.session
     q, state = session.q.clone(), session.state
     with pytest.raises(ShapeError):
@@ -351,11 +418,15 @@ def test_a_refused_pose_edit_leaves_the_session_unchanged(random_studio: HumanSt
     assert torch.equal(session.q, q) and session.state is state
 
 
-def test_a_segmentation_of_the_pre_format_studio_loads_and_saves_as_version_1(random_studio: HumanStudio) -> None:
+def test_a_segmentation_of_the_pre_format_studio_loads_and_saves_as_version_1(
+    random_studio: HumanStudio,
+) -> None:
     studio = random_studio
     directory = studio.paths.segmentation_dir(studio.session.model_key)
     directory.mkdir(parents=True)
-    (directory / "old.json").write_text(json.dumps({"head": [0, 1, 2], "rest": list(range(3, 6890))}, indent=2))
+    (directory / "old.json").write_text(
+        json.dumps({"head": [0, 1, 2], "rest": list(range(3, 6890))}, indent=2)
+    )
     _load(studio, studio.segment.saved, "old", "Load segmentation")
     assert studio.session.part_names == ("head", "rest")
     studio.segment.save("old")
@@ -370,7 +441,9 @@ def test_a_segmentation_of_the_pre_format_studio_loads_and_saves_as_version_1(ra
 @pytest.mark.parametrize(
     ("folder", "payload", "load", "match"),
     [
-        pytest.param("poses", [1, 2, 3], "pose", "FormatError: .*got list", id="pose_list"),
+        pytest.param(
+            "poses", [1, 2, 3], "pose", "FormatError: .*got list", id="pose_list"
+        ),
         pytest.param(
             "poses",
             {"model_key": "smpl_neutral", "q": []},
@@ -378,7 +451,13 @@ def test_a_segmentation_of_the_pre_format_studio_loads_and_saves_as_version_1(ra
             "FormatError: .*no migration .*pose the model again in the studio and save it",
             id="pose_v0",
         ),
-        pytest.param("segmentations", "abc", "segment", "FormatError: .*got str", id="segmentation_string"),
+        pytest.param(
+            "segmentations",
+            "abc",
+            "segment",
+            "FormatError: .*got str",
+            id="segmentation_string",
+        ),
         pytest.param(
             "frames",
             {
@@ -408,7 +487,9 @@ def test_a_refused_file_shows_on_the_status_line(
     assert re.match(match, studio.status), studio.status
 
 
-@pytest.mark.parametrize("name", ["../x", "absolute", ""], ids=["parent", "absolute", "empty"])
+@pytest.mark.parametrize(
+    "name", ["../x", "absolute", ""], ids=["parent", "absolute", "empty"]
+)
 def test_a_save_name_that_is_not_one_file_name_is_refused_and_writes_nothing(
     random_studio: HumanStudio, tmp_path: Path, name: str
 ) -> None:
@@ -425,7 +506,9 @@ def test_a_save_name_that_is_not_one_file_name_is_refused_and_writes_nothing(
         field.value = name
         studio._set_status("")
         _control(studio, button).fire()
-        assert studio.status.startswith(f"ArgumentError: the name {name!r} is not one file name"), studio.status
+        assert studio.status.startswith(
+            f"ArgumentError: the name {name!r} is not one file name"
+        ), studio.status
     assert sorted(tmp_path.rglob("*.json")) == []
 
 
@@ -434,14 +517,25 @@ def test_a_family_the_studio_does_not_edit_is_an_unknown_name(
     random_studio: HumanStudio, tmp_path: Path, family: str
 ) -> None:
     with pytest.raises(UnknownNameError, match="unknown studio family"):
-        HumanStudio(server=FakeServer(), data_root=tmp_path, generator=np.random.default_rng(0), family=family)
+        HumanStudio(
+            server=FakeServer(),
+            data_root=tmp_path,
+            generator=np.random.default_rng(0),
+            family=family,
+        )
     _control(random_studio, "Family").value = family
     _control(random_studio, "Load").fire()
-    assert random_studio.status.startswith("UnknownNameError: ") and random_studio.session.model_key == "smpl_neutral"
+    assert (
+        random_studio.status.startswith("UnknownNameError: ")
+        and random_studio.session.model_key == "smpl_neutral"
+    )
 
 
 def test_the_command_line_serves_the_studio(
-    random_models: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture
+    random_models: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture,
 ) -> None:
     """``python -m better_human.studio`` builds the app, prints its URL and blocks in ``run``; here on the stand-in
     server, whose ``sleep_forever`` returns at once."""
@@ -452,20 +546,37 @@ def test_the_command_line_serves_the_studio(
         return built[-1]
 
     monkeypatch.setattr(command_line, "HumanStudio", on_the_stand_in)
-    argv = ["python -m better_human.studio", "--data-root", str(tmp_path / "cli"), "--gender", "female"]
+    argv = [
+        "python -m better_human.studio",
+        "--data-root",
+        str(tmp_path / "cli"),
+        "--gender",
+        "female",
+    ]
     monkeypatch.setattr(sys, "argv", argv)
     command_line.main()
     (studio,) = built
-    assert (studio.session.model_key, studio.paths.root) == ("smpl_female", tmp_path / "cli")
-    assert capsys.readouterr().out.splitlines() == [f"HumanStudio at {studio.viewer.url}"]
+    assert (studio.session.model_key, studio.paths.root) == (
+        "smpl_female",
+        tmp_path / "cli",
+    )
+    assert capsys.readouterr().out.splitlines() == [
+        f"HumanStudio at {studio.viewer.url}"
+    ]
 
 
-def test_the_command_line_requires_a_data_root(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture) -> None:
-    monkeypatch.setattr(sys, "argv", ["python -m better_human.studio", "--family", "smpl"])
+def test_the_command_line_requires_a_data_root(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture
+) -> None:
+    monkeypatch.setattr(
+        sys, "argv", ["python -m better_human.studio", "--family", "smpl"]
+    )
     with pytest.raises(SystemExit) as exit_info:
         command_line.main()
     assert exit_info.value.code == 2
-    assert "the following arguments are required: --data-root" in capsys.readouterr().err
+    assert (
+        "the following arguments are required: --data-root" in capsys.readouterr().err
+    )
 
 
 def _load(studio: HumanStudio, dropdown: Any, name: str, button: str) -> None:
@@ -476,7 +587,9 @@ def _load(studio: HumanStudio, dropdown: Any, name: str, button: str) -> None:
 
 def _click(studio, origin, target) -> None:
     origin = np.asarray(origin, float)
-    event = SimpleNamespace(ray_origin=origin, ray_direction=np.asarray(target, float) - origin)
+    event = SimpleNamespace(
+        ray_origin=origin, ray_direction=np.asarray(target, float) - origin
+    )
     _pointer(studio, "click")(event)
 
 
@@ -487,7 +600,11 @@ def _pointer_events(studio: HumanStudio) -> list[str]:
 
 def _pointer(studio: HumanStudio, event_type: str) -> Any:
     """The one scene callback registered for ``event_type`` (``"click"`` or ``"rect-select"``)."""
-    (callback,) = [callback for held, callback in studio.viewer.server.scene.pointers if held == event_type]
+    (callback,) = [
+        callback
+        for held, callback in studio.viewer.server.scene.pointers
+        if held == event_type
+    ]
     return callback
 
 
@@ -504,7 +621,9 @@ def test_segment_paint_and_build_bodies(studio) -> None:
     assert "blob" in dict(rows)
 
 
-def test_joint_selection_highlights_dims_and_reverts(random_studio: HumanStudio) -> None:
+def test_joint_selection_highlights_dims_and_reverts(
+    random_studio: HumanStudio,
+) -> None:
     studio = random_studio
     selected = studio.layers.selected
     studio.select_joint(5)
@@ -528,7 +647,9 @@ def test_selection_row_buttons_and_label(random_studio: HumanStudio) -> None:
     joint_name = studio.session.body.spec.joint_names[5]
     studio.select_joint(5)
     assert f"joint: {joint_name}" in studio.selection_text.content
-    studio.frames.add_at(studio.session.vertices[100].detach().numpy())  # adds and selects a frame
+    studio.frames.add_at(
+        studio.session.vertices[100].detach().numpy()
+    )  # adds and selects a frame
     assert "frame: —" not in studio.selection_text.content
     studio.gizmo._on_drag(studio.gizmo.handle_for(5), _rotated(studio, 5))
     for action in ("Deselect joint", "Deselect frame", "Reset pose"):
@@ -554,13 +675,17 @@ def test_frame_click_selects_and_syncs_editor(random_studio: HumanStudio) -> Non
     studio.frames.set_adding(False)
     studio.frames.active = None
     studio.frames.frame_dropdown.value = None
-    vertex = studio.session.vertices[studio.session.frame_set[name].vertex].detach().numpy()
+    vertex = (
+        studio.session.vertices[studio.session.frame_set[name].vertex].detach().numpy()
+    )
     _click(studio, vertex + np.array([0.0, 0.0, 2.0]), vertex)
     assert studio.frames.active == name
     assert studio.frames.frame_dropdown.value == name
 
 
-def test_a_reset_that_removes_the_paint_target_leaves_painting_unassigned(random_studio: HumanStudio) -> None:
+def test_a_reset_that_removes_the_paint_target_leaves_painting_unassigned(
+    random_studio: HumanStudio,
+) -> None:
     """Reset to skinning removes an added part: the paint target falls back to unassigned, as the Part dropdown
     shows, and painting unassigns. The target stayed the removed part, the dropdown never showed it, and painting
     raised a builtin ValueError."""
@@ -573,7 +698,9 @@ def test_a_reset_that_removes_the_paint_target_leaves_painting_unassigned(random
     assert bool((studio.session.part_ids[:10] == -1).all())
 
 
-def test_apply_density_keeps_the_shape_on_the_sliders_and_the_segmentation(random_studio: HumanStudio) -> None:
+def test_apply_density_keeps_the_shape_on_the_sliders_and_the_segmentation(
+    random_studio: HumanStudio,
+) -> None:
     """Apply density reloads the body at the new density with the shape the sliders show, the painted parts and the
     pose. The reload baked the zero shape under sliders that still showed the old one, and put the skinning parts
     back. Oracle for the mass: the same shape baked by a body loaded at 1000 kg/m^3."""
@@ -582,18 +709,28 @@ def test_apply_density_keeps_the_shape_on_the_sliders_and_the_segmentation(rando
     _control(studio, "betas[0]").fire()
     studio.segment.add_part("blob")
     studio.segment.assign(np.arange(200))
-    names, part_ids, vertices = session.part_names, session.part_ids.clone(), session.vertices.clone()
+    names, part_ids, vertices = (
+        session.part_names,
+        session.part_ids.clone(),
+        session.vertices.clone(),
+    )
     _control(studio, "Density table").value = "uniform 1000 kg/m^3"
     _control(studio, "Apply density").fire()
     assert session.body.density.tolist() == 1000.0
     assert session.shape["betas"][0].item() == 1.5 == _control(studio, "betas[0]").value
     assert session.part_names == names and torch.equal(session.part_ids, part_ids)
     torch.testing.assert_close(session.vertices, vertices, rtol=0, atol=0)
-    expected = bh.HumanModel.from_spec(session.body.spec, density=1000.0).bake(betas=session.shape["betas"])
-    assert session.total_mass == pytest.approx(float(expected.model.body_inertias[..., 0].sum()), rel=1e-6)
+    expected = bh.HumanModel.from_spec(session.body.spec, density=1000.0).bake(
+        betas=session.shape["betas"]
+    )
+    assert session.total_mass == pytest.approx(
+        float(expected.model.body_inertias[..., 0].sum()), rel=1e-6
+    )
 
 
-def _assert_build_bodies_reports_the_baked_part_masses(studio: HumanStudio, body: bh.HumanModel) -> None:
+def _assert_build_bodies_reports_the_baked_part_masses(
+    studio: HumanStudio, body: bh.HumanModel
+) -> None:
     """Build bodies on ``body``'s own segmentation, with a shape, against ``identity.model.body_inertias``."""
     studio.session.load_body(body, body.spec.name)
     group, width = next(iter(body.spec.identity_groups.items()))
@@ -601,10 +738,18 @@ def _assert_build_bodies_reports_the_baked_part_masses(studio: HumanStudio, body
     rows = studio.segment.build_bodies()
     baked = studio.session.identity.model.body_inertias[body.part_body_ids, 0]
     built = torch.tensor([mass for _, mass in rows[:-1]])
-    torch.testing.assert_close(built, baked, rtol=1e-5, atol=1e-6, msg=lambda message: f"{body.spec.name}: {message}")
+    torch.testing.assert_close(
+        built,
+        baked,
+        rtol=1e-5,
+        atol=1e-6,
+        msg=lambda message: f"{body.spec.name}: {message}",
+    )
 
 
-def test_build_bodies_on_the_bodys_parts_reports_the_baked_part_masses(random_studio: HumanStudio) -> None:
+def test_build_bodies_on_the_bodys_parts_reports_the_baked_part_masses(
+    random_studio: HumanStudio,
+) -> None:
     """On the body's own segmentation, Build bodies reports each part's mass as ``HumanModel.bake`` integrates it
     (the oracle: ``identity.model.body_inertias``), on SMPL, SMPL-X and SMPL-H with a shape. The authored parts close
     at their joints, which Build bodies placed at the origin: the licensed SMPL's pelvis came out 4.5 kg heavy."""
@@ -617,14 +762,18 @@ def test_build_bodies_on_the_bodys_parts_reports_the_baked_part_masses(random_st
 
 
 @pytest.mark.licensed
-def test_build_bodies_reports_the_baked_part_masses_of_mhr_and_soma(studio: HumanStudio) -> None:
+def test_build_bodies_reports_the_baked_part_masses_of_mhr_and_soma(
+    studio: HumanStudio,
+) -> None:
     """The same on MHR and SOMA. SOMA's neutral configuration is not its rest pose, and Build bodies integrated the
     rest mesh, which the bake does not: a part came out 1.66 kg (13 %) light."""
     for spec in (
         bh.families.mhr(weight_path("MHR/converted", "mhr_lod1.npz")),
         bh.families.soma(weight_path("SOMA", "soma_mid.npz")),
     ):
-        _assert_build_bodies_reports_the_baked_part_masses(studio, bh.HumanModel.from_spec(spec))
+        _assert_build_bodies_reports_the_baked_part_masses(
+            studio, bh.HumanModel.from_spec(spec)
+        )
 
 
 @pytest.mark.licensed
@@ -638,7 +787,12 @@ def test_frames_layer_follows_frame_set(tmp_path: Path) -> None:
     frames = tmp_path / "frames" / "smplx_neutral"
     frames.mkdir(parents=True)
     shutil.copy(Path(__file__).parents[1] / "support" / "contacts.json", frames)
-    studio = HumanStudio(family="smplx", server=FakeServer(), data_root=tmp_path, generator=np.random.default_rng(0))
+    studio = HumanStudio(
+        family="smplx",
+        server=FakeServer(),
+        data_root=tmp_path,
+        generator=np.random.default_rng(0),
+    )
     studio.frames.load("contacts")
     count = len(studio.session.frame_set)
     assert count > 0 and studio.layers.frames.poses.shape == (1, count, 7)
@@ -654,7 +808,9 @@ def test_model_switch_rebuilds_body_widgets(studio) -> None:
         assert studio.session.model_key == key and body.spec.name == family
         groups = body.spec.identity_groups
         assert set(studio.shape_sliders) == set(groups)
-        assert all(len(studio.shape_sliders[g]) == min(w, 10) for g, w in groups.items())
+        assert all(
+            len(studio.shape_sliders[g]) == min(w, 10) for g, w in groups.items()
+        )
         names = [layer.name for layer in studio.layers.layers.values()]
         assert len(names) == len(set(names)) and "frames" in names
         assert key in studio.status
@@ -675,7 +831,11 @@ def test_model_switch_on_real_viser_server(tmp_path: Path, random_models: Path) 
     """A body swap removes and rebuilds the sidebar sections and the scene's layers on a real viser server."""
     server = viser.ViserServer(host="127.0.0.1", port=8097, verbose=False)
     try:
-        studio = HumanStudio(server=server, data_root=tmp_path / "data", generator=np.random.default_rng(0))
+        studio = HumanStudio(
+            server=server,
+            data_root=tmp_path / "data",
+            generator=np.random.default_rng(0),
+        )
         studio.load_model("smpl", gender="neutral")
         assert studio.status.startswith("smpl_neutral loaded")
     finally:

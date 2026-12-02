@@ -45,7 +45,9 @@ FBX_GLOBAL_PROPERTIES = frozenset(
         "UnitScaleFactor",
     )
 )
-ZERO_WEIGHT_PARTS = frozenset(("eye", "tongue", "teeth", "brow", "cheek", "lip", "ear", "nose", "body_world"))
+ZERO_WEIGHT_PARTS = frozenset(
+    ("eye", "tongue", "teeth", "brow", "cheek", "lip", "ear", "nose", "body_world")
+)
 HAND_PARTS = frozenset(("thumb", "index", "middle", "ring", "pinky", "wrist"))
 FOOT_PARTS = frozenset(("foot", "talocrural", "subtalar", "transversetarsal", "ball"))
 
@@ -54,8 +56,18 @@ LOGGER = logging.getLogger(__name__)
 
 def _parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--assets-dir", type=Path, required=True, help="Directory containing the MHR release assets")
-    parser.add_argument("--output-dir", type=Path, required=True, help="Directory for mhr_lodN.npz archives")
+    parser.add_argument(
+        "--assets-dir",
+        type=Path,
+        required=True,
+        help="Directory containing the MHR release assets",
+    )
+    parser.add_argument(
+        "--output-dir",
+        type=Path,
+        required=True,
+        help="Directory for mhr_lodN.npz archives",
+    )
     parser.add_argument(
         "--lod",
         action="append",
@@ -86,7 +98,9 @@ def _provenance(asset_paths: Sequence[Path]) -> str:
         except importlib.metadata.PackageNotFoundError:
             continue
     else:
-        raise ModuleNotFoundError("neither pymomentum nor pymomentum-cpu is installed (tools/parity/mhr/README.md)")
+        raise ModuleNotFoundError(
+            "neither pymomentum nor pymomentum-cpu is installed (tools/parity/mhr/README.md)"
+        )
     return json.dumps(
         {
             "converter": "tools/convert/mhr/convert_mhr.py",
@@ -117,7 +131,9 @@ def _read_fbx_property(stream: BinaryIO) -> Any:
     }
     if type_code in scalar_formats:
         item_format = scalar_formats[type_code]
-        return struct.unpack(item_format, _read_exact(stream, struct.calcsize(item_format)))[0]
+        return struct.unpack(
+            item_format, _read_exact(stream, struct.calcsize(item_format))
+        )[0]
     if type_code in (b"S", b"R"):
         size = struct.unpack("<I", _read_exact(stream, 4))[0]
         value = _read_exact(stream, size)
@@ -129,9 +145,13 @@ def _read_fbx_property(stream: BinaryIO) -> Any:
     raise ValueError(f"Unsupported FBX property type {type_code!r}")
 
 
-def _read_fbx_node_header(stream: BinaryIO, version: int) -> tuple[int, int, int, str] | None:
+def _read_fbx_node_header(
+    stream: BinaryIO, version: int
+) -> tuple[int, int, int, str] | None:
     header_format = "<QQQB" if version >= 7500 else "<IIIB"
-    header = struct.unpack(header_format, _read_exact(stream, struct.calcsize(header_format)))
+    header = struct.unpack(
+        header_format, _read_exact(stream, struct.calcsize(header_format))
+    )
     end_offset, property_count, property_size, name_size = header
     if end_offset == 0:
         return None
@@ -139,7 +159,9 @@ def _read_fbx_node_header(stream: BinaryIO, version: int) -> tuple[int, int, int
     return int(end_offset), int(property_count), int(property_size), name
 
 
-def _read_fbx_properties70(stream: BinaryIO, version: int, end_offset: int) -> dict[str, int | float]:
+def _read_fbx_properties70(
+    stream: BinaryIO, version: int, end_offset: int
+) -> dict[str, int | float]:
     properties: dict[str, int | float] = {}
     while stream.tell() < end_offset:
         item = _read_fbx_node_header(stream, version)
@@ -183,7 +205,9 @@ def _read_fbx_global_properties(path: Path) -> dict[str, int | float]:
                 stream.seek(child_end)
             missing = FBX_GLOBAL_PROPERTIES.difference(properties)
             if missing:
-                raise ValueError(f"Missing FBX global properties in {path}: {sorted(missing)}")
+                raise ValueError(
+                    f"Missing FBX global properties in {path}: {sorted(missing)}"
+                )
             return properties
     raise ValueError(f"GlobalSettings not found in {path}")
 
@@ -218,18 +242,30 @@ def _parameter_transform_statement_counts(path: Path) -> np.ndarray:
             continue
         channel = line.split("=", maxsplit=1)[0].strip().rsplit(".", maxsplit=1)[-1]
         channel_index = CHANNEL_NAMES.index(channel)
-        counts[0 if channel_index in TRANSLATION_CHANNELS else 1 if channel_index in ROTATION_CHANNELS else 2] += 1
+        counts[
+            0
+            if channel_index in TRANSLATION_CHANNELS
+            else 1
+            if channel_index in ROTATION_CHANNELS
+            else 2
+        ] += 1
     return counts
 
 
 def _read_model_entries(
     path: Path,
-) -> tuple[list[tuple[str, list[str]]], list[tuple[str, float, float, float]], dict[str, dict[str, float]]]:
+) -> tuple[
+    list[tuple[str, list[str]]],
+    list[tuple[str, float, float, float]],
+    dict[str, dict[str, float]],
+]:
     parameter_sets: list[tuple[str, list[str]]] = []
     limits: list[tuple[str, float, float, float]] = []
     pose_constraints: dict[str, dict[str, float]] = {}
     section = ""
-    limit_pattern = re.compile(r"^limit\s+(\S+)\s+minmax\s+\[\s*([^,]+),\s*([^\]]+)\](?:\s+(\S+))?$")
+    limit_pattern = re.compile(
+        r"^limit\s+(\S+)\s+minmax\s+\[\s*([^,]+),\s*([^\]]+)\](?:\s+(\S+))?$"
+    )
     for raw_line in path.read_text(encoding="utf-8").splitlines():
         line = raw_line.split("#", maxsplit=1)[0].strip()
         if not line:
@@ -247,13 +283,23 @@ def _read_model_entries(
             if match is None:
                 raise ValueError(f"Unsupported limit line: {raw_line}")
             name, lower, upper, weight = match.groups()
-            limits.append((name, float(lower), float(upper), 1.0 if weight is None else float(weight)))
+            limits.append(
+                (
+                    name,
+                    float(lower),
+                    float(upper),
+                    1.0 if weight is None else float(weight),
+                )
+            )
         elif section == "PoseConstraints":
             tokens = line.split()
             if tokens[0] != "poseconstraints" or len(tokens) < 3:
                 raise ValueError(f"Invalid pose-constraint line: {raw_line}")
             pose_constraints[tokens[1]] = {
-                name: float(value) for name, value in (assignment.split("=", maxsplit=1) for assignment in tokens[2:])
+                name: float(value)
+                for name, value in (
+                    assignment.split("=", maxsplit=1) for assignment in tokens[2:]
+                )
             }
     return parameter_sets, limits, pose_constraints
 
@@ -263,7 +309,9 @@ def _encode_parameter_sets(
     parameter_sets: list[tuple[str, list[str]]],
 ) -> tuple[np.ndarray, np.ndarray]:
     set_names = np.asarray([name for name, _ in parameter_sets], dtype=np.str_)
-    set_membership = np.zeros((len(parameter_sets), len(parameter_index)), dtype=np.bool_)
+    set_membership = np.zeros(
+        (len(parameter_sets), len(parameter_index)), dtype=np.bool_
+    )
     for row, (_, names) in enumerate(parameter_sets):
         for name in names:
             if name not in parameter_index:
@@ -306,7 +354,10 @@ def _encode_limits(
         raise ValueError("MHR model definition contains duplicate parameter limits")
     if len(limit_indices) != 198:
         raise ValueError(f"Expected 198 MHR parameter limits, got {len(limit_indices)}")
-    weight_counts = tuple(int(np.count_nonzero(np.isclose(limit_weights, value))) for value in (0.1, 1, 10))
+    weight_counts = tuple(
+        int(np.count_nonzero(np.isclose(limit_weights, value)))
+        for value in (0.1, 1, 10)
+    )
     if weight_counts != (27, 170, 1):
         raise ValueError(f"Unexpected MHR limit-weight counts: {weight_counts}")
     return lower_limits, upper_limits, limit_indices, limit_weights
@@ -344,7 +395,9 @@ def _encode_model_sections(
     if len(parameter_index) != len(parameter_names):
         raise ValueError("MHR model parameter names are not unique")
     set_names, set_membership = _encode_parameter_sets(parameter_index, parameter_sets)
-    lower_limits, upper_limits, limit_indices, limit_weights = _encode_limits(parameter_index, limits)
+    lower_limits, upper_limits, limit_indices, limit_weights = _encode_limits(
+        parameter_index, limits
+    )
     tpose_values, tpose_mask = _encode_tpose(parameter_index, pose_constraints)
 
     return {
@@ -403,7 +456,9 @@ def _skeleton_state_matrices(skeleton_state: np.ndarray) -> np.ndarray:
         ),
         axis=-1,
     ).reshape(-1, 3, 3)
-    matrices = np.broadcast_to(np.eye(4, dtype=np.float32), (len(skeleton_state), 4, 4)).copy()
+    matrices = np.broadcast_to(
+        np.eye(4, dtype=np.float32), (len(skeleton_state), 4, 4)
+    ).copy()
     matrices[:, :3, :3] = rotations * scales[:, None, None]
     matrices[:, :3, 3] = translations
     return matrices
@@ -429,12 +484,23 @@ def _classify_parameter_columns(transform: np.ndarray) -> np.ndarray:
         elif channels == {SCALE_CHANNEL}:
             channel_types[column] = 2
         else:
-            raise ValueError(f"Model parameter column {column} mixes channel types: {sorted(channels)}")
+            raise ValueError(
+                f"Model parameter column {column} mixes channel types: {sorted(channels)}"
+            )
     return channel_types
 
 
-def _validate_root_parameter_transform(parameter_names: Sequence[str], transform: np.ndarray) -> None:
-    expected_root_names = ("root_tx", "root_ty", "root_tz", "root_rx", "root_ry", "root_rz")
+def _validate_root_parameter_transform(
+    parameter_names: Sequence[str], transform: np.ndarray
+) -> None:
+    expected_root_names = (
+        "root_tx",
+        "root_ty",
+        "root_tz",
+        "root_rx",
+        "root_ry",
+        "root_rz",
+    )
     if tuple(parameter_names[:6]) != expected_root_names:
         raise ValueError(f"Unexpected root parameter order: {parameter_names[:6]}")
     expected_root_rows = np.arange(JOINT_PARAMETER_COUNT, JOINT_PARAMETER_COUNT + 6)
@@ -445,25 +511,42 @@ def _validate_root_parameter_transform(parameter_names: Sequence[str], transform
         raise ValueError("Unexpected MHR root parameter mapping")
 
 
-def _sparse_parameter_transform_data(transform: np.ndarray, model_path: Path) -> dict[str, np.ndarray]:
-    driven_rows = np.flatnonzero(np.any(transform[:, :MODEL_PARAMETER_COUNT] != 0, axis=1))
+def _sparse_parameter_transform_data(
+    transform: np.ndarray, model_path: Path
+) -> dict[str, np.ndarray]:
+    driven_rows = np.flatnonzero(
+        np.any(transform[:, :MODEL_PARAMETER_COUNT] != 0, axis=1)
+    )
     driven_channels = driven_rows % JOINT_PARAMETER_COUNT
     driven_joint_count = len(np.unique(driven_rows // JOINT_PARAMETER_COUNT))
     if driven_joint_count != 113:
         raise ValueError(f"Expected 113 driven joints, got {driven_joint_count}")
     row_counts = np.bincount(driven_channels, minlength=JOINT_PARAMETER_COUNT)
-    driven_type_counts = np.asarray((row_counts[:3].sum(), row_counts[3:6].sum(), row_counts[6]), dtype=np.int64)
+    driven_type_counts = np.asarray(
+        (row_counts[:3].sum(), row_counts[3:6].sum(), row_counts[6]), dtype=np.int64
+    )
     if tuple(driven_type_counts.tolist()) != (136, 157, 2):
-        raise ValueError(f"Expected unique driven-row counts (136, 157, 2), got {tuple(driven_type_counts)}")
+        raise ValueError(
+            f"Expected unique driven-row counts (136, 157, 2), got {tuple(driven_type_counts)}"
+        )
 
     transform_rows, transform_columns = np.nonzero(transform)
-    entry_counts = np.bincount(transform_rows % JOINT_PARAMETER_COUNT, minlength=JOINT_PARAMETER_COUNT)
-    entry_type_counts = np.asarray((entry_counts[:3].sum(), entry_counts[3:6].sum(), entry_counts[6]), dtype=np.int64)
+    entry_counts = np.bincount(
+        transform_rows % JOINT_PARAMETER_COUNT, minlength=JOINT_PARAMETER_COUNT
+    )
+    entry_type_counts = np.asarray(
+        (entry_counts[:3].sum(), entry_counts[3:6].sum(), entry_counts[6]),
+        dtype=np.int64,
+    )
     if tuple(entry_type_counts.tolist()) != (191, 175, 2):
-        raise ValueError(f"Expected transform-entry counts (191, 175, 2), got {tuple(entry_type_counts)}")
+        raise ValueError(
+            f"Expected transform-entry counts (191, 175, 2), got {tuple(entry_type_counts)}"
+        )
     statement_type_counts = _parameter_transform_statement_counts(model_path)
     if tuple(statement_type_counts.tolist()) != (191, 157, 2):
-        raise ValueError(f"Expected .model assignment counts (191, 157, 2), got {tuple(statement_type_counts)}")
+        raise ValueError(
+            f"Expected .model assignment counts (191, 157, 2), got {tuple(statement_type_counts)}"
+        )
 
     row_source_counts = np.count_nonzero(transform[:, :MODEL_PARAMETER_COUNT], axis=1)
     multi_source_rows = np.flatnonzero(row_source_counts > 1)
@@ -477,14 +560,20 @@ def _sparse_parameter_transform_data(transform: np.ndarray, model_path: Path) ->
         dtype=np.int64,
     )
     if tuple(multi_source_type_counts.tolist()) != (55, 12, 0):
-        raise ValueError(f"Expected multi-source row counts (55, 12, 0), got {tuple(multi_source_type_counts)}")
+        raise ValueError(
+            f"Expected multi-source row counts (55, 12, 0), got {tuple(multi_source_type_counts)}"
+        )
 
     transform_values = transform[transform_rows, transform_columns].copy()
-    translation_entries = np.isin(transform_rows % JOINT_PARAMETER_COUNT, tuple(TRANSLATION_CHANNELS))
+    translation_entries = np.isin(
+        transform_rows % JOINT_PARAMETER_COUNT, tuple(TRANSLATION_CHANNELS)
+    )
     transform_values[translation_entries] *= CENTIMETERS_TO_METERS
     channel_types = _classify_parameter_columns(transform[:, :MODEL_PARAMETER_COUNT])
     if tuple(np.bincount(channel_types, minlength=3).tolist()) != (74, 128, 2):
-        raise ValueError("Expected 74/128/2 translation/rotation/scale model parameters")
+        raise ValueError(
+            "Expected 74/128/2 translation/rotation/scale model parameters"
+        )
     return {
         "model_parameter_channel_types": channel_types,
         "parameter_transform_shape": np.asarray(transform.shape, dtype=np.int64),
@@ -499,7 +588,9 @@ def _sparse_parameter_transform_data(transform: np.ndarray, model_path: Path) ->
         "driven_row_indices": driven_rows.astype(np.int64),
         "driven_joint_indices": (driven_rows // JOINT_PARAMETER_COUNT).astype(np.int64),
         "driven_channel_indices": driven_channels.astype(np.int8),
-        "driven_channel_names": np.asarray([CHANNEL_NAMES[index] for index in driven_channels], dtype=np.str_),
+        "driven_channel_names": np.asarray(
+            [CHANNEL_NAMES[index] for index in driven_channels], dtype=np.str_
+        ),
     }
 
 
@@ -522,10 +613,15 @@ def _static_signature(data: dict[str, np.ndarray]) -> tuple[np.ndarray, ...]:
 
 
 def _load_character(fbx_path: Path, model_path: Path) -> tuple[Any, Any]:
-    raw_character = pym_geometry.Character.load_fbx(str(fbx_path), str(model_path), load_blendshapes=True)
+    raw_character = pym_geometry.Character.load_fbx(
+        str(fbx_path), str(model_path), load_blendshapes=True
+    )
     if raw_character.parameter_transform.size != MODEL_PARAMETER_COUNT:
         raise ValueError(f"Expected {MODEL_PARAMETER_COUNT} model parameters")
-    if raw_character.blend_shape is None or raw_character.blend_shape.n_shapes != BLENDSHAPE_COUNT:
+    if (
+        raw_character.blend_shape is None
+        or raw_character.blend_shape.n_shapes != BLENDSHAPE_COUNT
+    ):
         raise ValueError(f"Expected {BLENDSHAPE_COUNT} blend shapes")
     return raw_character, raw_character.with_blend_shape(raw_character.blend_shape)
 
@@ -533,12 +629,16 @@ def _load_character(fbx_path: Path, model_path: Path) -> tuple[Any, Any]:
 def _skeleton_data(character: Any) -> dict[str, np.ndarray]:
     joint_names = list(character.skeleton.joint_names)
     parents = _as_numpy(character.skeleton.joint_parents).astype(np.int64, copy=False)
-    pre_rotations = _as_numpy(character.skeleton.pre_rotations).astype(np.float32, copy=False)
+    pre_rotations = _as_numpy(character.skeleton.pre_rotations).astype(
+        np.float32, copy=False
+    )
     offsets = _as_numpy(character.skeleton.offsets).astype(np.float32, copy=False)
     if len(joint_names) != JOINT_COUNT or parents.shape != (JOINT_COUNT,):
         raise ValueError(f"Expected a {JOINT_COUNT}-joint skeleton")
     if joint_names[:2] != ["body_world", "root"]:
-        raise ValueError(f"Expected native joints 0/1 to be body_world/root, got {joint_names[:2]}")
+        raise ValueError(
+            f"Expected native joints 0/1 to be body_world/root, got {joint_names[:2]}"
+        )
     if parents[0] != -1 or np.any(parents[1:] >= np.arange(1, JOINT_COUNT)):
         raise ValueError("MHR joint order is not topological")
     quaternion_norms = np.linalg.norm(pre_rotations, axis=-1)
@@ -559,12 +659,21 @@ def _skeleton_data(character: Any) -> dict[str, np.ndarray]:
     }
 
 
-def _parameter_transform_data(raw_character: Any, character: Any, model_path: Path) -> dict[str, np.ndarray]:
+def _parameter_transform_data(
+    raw_character: Any, character: Any, model_path: Path
+) -> dict[str, np.ndarray]:
     parameter_names = list(raw_character.parameter_transform.names)
-    transform = _as_numpy(character.parameter_transform.transform).astype(np.float32, copy=False)
-    expected_shape = (JOINT_COUNT * JOINT_PARAMETER_COUNT, MODEL_PARAMETER_COUNT + BLENDSHAPE_COUNT)
+    transform = _as_numpy(character.parameter_transform.transform).astype(
+        np.float32, copy=False
+    )
+    expected_shape = (
+        JOINT_COUNT * JOINT_PARAMETER_COUNT,
+        MODEL_PARAMETER_COUNT + BLENDSHAPE_COUNT,
+    )
     if transform.shape != expected_shape:
-        raise ValueError(f"Expected parameter transform shape {expected_shape}, got {transform.shape}")
+        raise ValueError(
+            f"Expected parameter transform shape {expected_shape}, got {transform.shape}"
+        )
     if np.any(transform[:, MODEL_PARAMETER_COUNT:]):
         raise ValueError("Blendshape parameter columns unexpectedly move MHR joints")
     zero_parameters = torch.zeros(MODEL_PARAMETER_COUNT, dtype=torch.float32)
@@ -572,12 +681,20 @@ def _parameter_transform_data(raw_character: Any, character: Any, model_path: Pa
         raise ValueError("MHR parameter-transform offsets are not zero")
     _validate_root_parameter_transform(parameter_names, transform)
     sparse_transform = _sparse_parameter_transform_data(transform, model_path)
-    model_sections = _encode_model_sections(parameter_names, *_read_model_entries(model_path))
+    model_sections = _encode_model_sections(
+        parameter_names, *_read_model_entries(model_path)
+    )
     limited = model_sections["limit_parameter_indices"]
     reference_lower, reference_upper = raw_character.model_parameter_limits
-    if not np.allclose(model_sections["model_parameter_lower_limits"][limited], _as_numpy(reference_lower)[limited]):
+    if not np.allclose(
+        model_sections["model_parameter_lower_limits"][limited],
+        _as_numpy(reference_lower)[limited],
+    ):
         raise ValueError("Parsed lower limits disagree with pymomentum")
-    if not np.allclose(model_sections["model_parameter_upper_limits"][limited], _as_numpy(reference_upper)[limited]):
+    if not np.allclose(
+        model_sections["model_parameter_upper_limits"][limited],
+        _as_numpy(reference_upper)[limited],
+    ):
         raise ValueError("Parsed upper limits disagree with pymomentum")
     return {
         "model_parameter_names": np.asarray(parameter_names, dtype=np.str_),
@@ -588,19 +705,37 @@ def _parameter_transform_data(raw_character: Any, character: Any, model_path: Pa
 
 def _mesh_data(character: Any, lod: int) -> dict[str, np.ndarray]:
     mesh_vertices = _as_numpy(character.mesh.vertices).astype(np.float32, copy=False)
-    template_vertices = _as_numpy(character.blend_shape.base_shape).astype(np.float32, copy=False)
+    template_vertices = _as_numpy(character.blend_shape.base_shape).astype(
+        np.float32, copy=False
+    )
     if len(template_vertices) != LOD_VERTEX_COUNTS[lod]:
-        raise ValueError(f"Expected {LOD_VERTEX_COUNTS[lod]} LOD{lod} vertices, got {len(template_vertices)}")
-    template_mesh_max_error_cm = float(np.max(np.abs(template_vertices - mesh_vertices)))
+        raise ValueError(
+            f"Expected {LOD_VERTEX_COUNTS[lod]} LOD{lod} vertices, got {len(template_vertices)}"
+        )
+    template_mesh_max_error_cm = float(
+        np.max(np.abs(template_vertices - mesh_vertices))
+    )
     if template_mesh_max_error_cm > 1e-5:
-        raise ValueError(f"Blendshape base and FBX mesh differ by {template_mesh_max_error_cm} cm")
+        raise ValueError(
+            f"Blendshape base and FBX mesh differ by {template_mesh_max_error_cm} cm"
+        )
     faces = _as_numpy(character.mesh.faces).astype(np.int64, copy=False)
-    if faces.ndim != 2 or faces.shape[1] != 3 or faces.min() < 0 or faces.max() >= len(template_vertices):
+    if (
+        faces.ndim != 2
+        or faces.shape[1] != 3
+        or faces.min() < 0
+        or faces.max() >= len(template_vertices)
+    ):
         raise ValueError("Invalid triangular MHR mesh topology")
 
     skin_indices = _as_numpy(character.skin_weights.index).astype(np.int64, copy=False)
-    skin_weights = _as_numpy(character.skin_weights.weight).astype(np.float32, copy=False)
-    if skin_indices.shape != skin_weights.shape or skin_indices.shape != (len(template_vertices), 8):
+    skin_weights = _as_numpy(character.skin_weights.weight).astype(
+        np.float32, copy=False
+    )
+    if skin_indices.shape != skin_weights.shape or skin_indices.shape != (
+        len(template_vertices),
+        8,
+    ):
         raise ValueError("Expected padded [V, 8] MHR skinning data")
     weight_sums = skin_weights.sum(axis=-1)
     if np.any(weight_sums <= 0):
@@ -610,7 +745,9 @@ def _mesh_data(character: Any, lod: int) -> dict[str, np.ndarray]:
     if skin_weights_renormalized:
         skin_weights = skin_weights / weight_sums[:, None]
 
-    blendshape_basis = _as_numpy(character.blend_shape.shape_vectors).astype(np.float32, copy=False)
+    blendshape_basis = _as_numpy(character.blend_shape.shape_vectors).astype(
+        np.float32, copy=False
+    )
     if blendshape_basis.shape != (BLENDSHAPE_COUNT, len(template_vertices), 3):
         raise ValueError("Unexpected MHR blendshape basis shape")
     blendshape_basis = np.transpose(blendshape_basis, (1, 2, 0)) * CENTIMETERS_TO_METERS
@@ -619,11 +756,17 @@ def _mesh_data(character: Any, lod: int) -> dict[str, np.ndarray]:
         "faces": faces,
         "skin_indices": skin_indices,
         "skin_weights": skin_weights,
-        "skin_weight_max_sum_error": np.asarray(skin_weight_max_sum_error, dtype=np.float32),
-        "skin_weights_renormalized": np.asarray(skin_weights_renormalized, dtype=np.bool_),
+        "skin_weight_max_sum_error": np.asarray(
+            skin_weight_max_sum_error, dtype=np.float32
+        ),
+        "skin_weights_renormalized": np.asarray(
+            skin_weights_renormalized, dtype=np.bool_
+        ),
         "identity_basis": blendshape_basis[:, :, :IDENTITY_COUNT],
         "expression_basis": blendshape_basis[:, :, IDENTITY_COUNT:],
-        "template_mesh_max_error_cm": np.asarray(template_mesh_max_error_cm, dtype=np.float32),
+        "template_mesh_max_error_cm": np.asarray(
+            template_mesh_max_error_cm, dtype=np.float32
+        ),
     }
 
 
@@ -653,33 +796,53 @@ def _corrective_data(
         "corrective_first_layer_indices": first_layer_indices,
         "corrective_first_layer_weights": first_layer_weights,
         "corrective_first_layer_mask": first_layer_mask,
-        "corrective_output_weights": output.reshape(CORRECTIVE_HIDDEN_COUNT, -1) * CENTIMETERS_TO_METERS,
+        "corrective_output_weights": output.reshape(CORRECTIVE_HIDDEN_COUNT, -1)
+        * CENTIMETERS_TO_METERS,
         "corrective_joint_indices": corrective_joint_indices,
         "corrective_joint_names": joint_names[corrective_joint_indices],
-        "corrective_feature_matrix_indices": np.asarray((0, 3, 6, 1, 4, 7), dtype=np.int64),
+        "corrective_feature_matrix_indices": np.asarray(
+            (0, 3, 6, 1, 4, 7), dtype=np.int64
+        ),
         "corrective_identity_feature": np.asarray((1, 0, 0, 0, 1, 0), dtype=np.float32),
     }
 
 
 def _bind_and_convention_data(character: Any, fbx_path: Path) -> dict[str, np.ndarray]:
     bind_matrices_cm = _as_numpy(character.bind_pose).astype(np.float32, copy=False)
-    inverse_bind_matrices_cm = _as_numpy(character.inverse_bind_pose).astype(np.float32, copy=False)
-    zero_joint_parameters = torch.zeros(JOINT_COUNT * JOINT_PARAMETER_COUNT, dtype=torch.float32)
+    inverse_bind_matrices_cm = _as_numpy(character.inverse_bind_pose).astype(
+        np.float32, copy=False
+    )
+    zero_joint_parameters = torch.zeros(
+        JOINT_COUNT * JOINT_PARAMETER_COUNT, dtype=torch.float32
+    )
     zero_skeleton_state = _as_numpy(
-        pym_geometry.joint_parameters_to_skeleton_state(character, zero_joint_parameters)
+        pym_geometry.joint_parameters_to_skeleton_state(
+            character, zero_joint_parameters
+        )
     ).astype(np.float32, copy=False)
     zero_fk_matrices_cm = _skeleton_state_matrices(zero_skeleton_state)
-    zero_fk_bind_max_error_cm = float(np.max(np.abs(zero_fk_matrices_cm - bind_matrices_cm)))
+    zero_fk_bind_max_error_cm = float(
+        np.max(np.abs(zero_fk_matrices_cm - bind_matrices_cm))
+    )
     bind_inverse_error = float(
-        np.max(np.abs(bind_matrices_cm @ inverse_bind_matrices_cm - np.eye(4, dtype=np.float32)))
+        np.max(
+            np.abs(
+                bind_matrices_cm @ inverse_bind_matrices_cm
+                - np.eye(4, dtype=np.float32)
+            )
+        )
     )
     if bind_inverse_error > 1e-3:
-        raise ValueError(f"FBX bind matrices are not inverses; max error {bind_inverse_error}")
+        raise ValueError(
+            f"FBX bind matrices are not inverses; max error {bind_inverse_error}"
+        )
 
     properties = _read_fbx_global_properties(fbx_path)
     unit_scale_factor_cm = float(properties["UnitScaleFactor"])
     if unit_scale_factor_cm != 1.0:
-        raise ValueError(f"Expected centimeter FBX units, got UnitScaleFactor={unit_scale_factor_cm}")
+        raise ValueError(
+            f"Expected centimeter FBX units, got UnitScaleFactor={unit_scale_factor_cm}"
+        )
     return {
         "native_unit": np.asarray("centimeter", dtype=np.str_),
         "storage_unit": np.asarray("meter", dtype=np.str_),
@@ -689,13 +852,21 @@ def _bind_and_convention_data(character: Any, fbx_path: Path) -> dict[str, np.nd
         "euler_composition_order": np.asarray("Rz_Ry_Rx", dtype=np.str_),
         "scale_encoding": np.asarray("exp2", dtype=np.str_),
         "axis_metadata_source": np.asarray("fbx_global_settings", dtype=np.str_),
-        "up_axis": np.asarray(_signed_axis(int(properties["UpAxis"]), int(properties["UpAxisSign"])), dtype=np.str_),
+        "up_axis": np.asarray(
+            _signed_axis(int(properties["UpAxis"]), int(properties["UpAxisSign"])),
+            dtype=np.str_,
+        ),
         "coordinate_axis": np.asarray(
-            _signed_axis(int(properties["CoordAxis"]), int(properties["CoordAxisSign"])), dtype=np.str_
+            _signed_axis(
+                int(properties["CoordAxis"]), int(properties["CoordAxisSign"])
+            ),
+            dtype=np.str_,
         ),
         "bind_matrices": _matrices_to_meters(bind_matrices_cm),
         "inverse_bind_matrices": _matrices_to_meters(inverse_bind_matrices_cm),
-        "zero_fk_bind_max_error_cm": np.asarray(zero_fk_bind_max_error_cm, dtype=np.float32),
+        "zero_fk_bind_max_error_cm": np.asarray(
+            zero_fk_bind_max_error_cm, dtype=np.float32
+        ),
         "bind_inverse_max_error": np.asarray(bind_inverse_error, dtype=np.float32),
     }
 
@@ -703,12 +874,16 @@ def _bind_and_convention_data(character: Any, fbx_path: Path) -> dict[str, np.nd
 def _validate_segmentation_skinning(data: dict[str, np.ndarray]) -> None:
     group_names = data["segmentation_group_names"].tolist()
     if len(group_names) != 20 or group_names.count("zero_weight") != 1:
-        raise ValueError(f"Expected 20 segmentation groups including zero_weight, got {group_names}")
+        raise ValueError(
+            f"Expected 20 segmentation groups including zero_weight, got {group_names}"
+        )
     zero_weight_group = group_names.index("zero_weight")
     joint_groups = data["segmentation_joint_group_indices"]
     active_joint_indices = data["skin_indices"][data["skin_weights"] > 0]
     if np.any(joint_groups[active_joint_indices] == zero_weight_group):
-        raise ValueError("A positive skin influence maps to the zero_weight segmentation group")
+        raise ValueError(
+            "A positive skin influence maps to the zero_weight segmentation group"
+        )
 
 
 def _convert_lod(
@@ -728,14 +903,23 @@ def _convert_lod(
     data = {
         "format": np.asarray("better_human.mhr"),
         "format_version": np.asarray(2, dtype=np.int64),
-        "provenance": np.asarray(_provenance((fbx_path, model_path, corrective_path, activation_path))),
+        "provenance": np.asarray(
+            _provenance((fbx_path, model_path, corrective_path, activation_path))
+        ),
         "lod": np.asarray(lod, dtype=np.int64),
         **_skeleton_data(character),
         **_parameter_transform_data(raw_character, character, model_path),
         **_mesh_data(character, lod),
         **_bind_and_convention_data(character, fbx_path),
     }
-    data.update(_corrective_data(corrective_path, len(data["template_vertices"]), activation, data["joint_names"]))
+    data.update(
+        _corrective_data(
+            corrective_path,
+            len(data["template_vertices"]),
+            activation,
+            data["joint_names"],
+        )
+    )
     _validate_segmentation_skinning(data)
     output_dir.mkdir(parents=True, exist_ok=True)
     output_path = output_dir / f"mhr_lod{lod}.npz"
@@ -754,12 +938,16 @@ def main() -> None:
     if not activation_path.is_file():
         raise FileNotFoundError(f"Required MHR asset not found: {activation_path}")
     with np.load(activation_path, allow_pickle=False) as activation_file:
-        activation = {name: np.asarray(activation_file[name]) for name in activation_file.files}
+        activation = {
+            name: np.asarray(activation_file[name]) for name in activation_file.files
+        }
 
     reference_signature: tuple[np.ndarray, ...] | None = None
     for lod in lods:
         LOGGER.info("Converting MHR LOD%d", lod)
-        data, archive_size = _convert_lod(args.assets_dir, args.output_dir, lod, activation)
+        data, archive_size = _convert_lod(
+            args.assets_dir, args.output_dir, lod, activation
+        )
         signature = _static_signature(data)
         if reference_signature is None:
             reference_signature = signature
@@ -767,7 +955,9 @@ def main() -> None:
             np.array_equal(current, reference)
             for current, reference in zip(signature, reference_signature, strict=True)
         ):
-            raise ValueError(f"LOD{lod} skeleton or parameter transform differs from the first converted LOD")
+            raise ValueError(
+                f"LOD{lod} skeleton or parameter transform differs from the first converted LOD"
+            )
         LOGGER.info(
             "LOD%d: %d vertices, %d faces, %.2f MiB, bind-vs-zero-FK max %.9g cm",
             lod,

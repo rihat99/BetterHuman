@@ -43,7 +43,11 @@ def part_densities(
     """
     if name not in tables:
         raise UnknownNameError("density table", name, valid=sorted(tables))
-    uncovered = [part for part, category in zip(part_names, categories, strict=True) if category is None]
+    uncovered = [
+        part
+        for part, category in zip(part_names, categories, strict=True)
+        if category is None
+    ]
     if uncovered:
         raise ArgumentError(
             f"density={name!r}: {len(uncovered)} of {len(part_names)} parts have no density category: {uncovered}. "
@@ -54,7 +58,9 @@ def part_densities(
     for category in categories:
         if category not in table:
             raise UnknownNameError(f"{name} category name", category, valid=list(table))
-    return torch.tensor([table[category] for category in categories], dtype=dtype, device=device)
+    return torch.tensor(
+        [table[category] for category in categories], dtype=dtype, device=device
+    )
 
 
 def part_inertias(
@@ -84,34 +90,62 @@ def part_inertias(
     """
     check_tensor("vertices", vertices, shape=(3,))
     if part_poses.shape[-1] not in (3, 7):
-        raise ShapeError(f"part_poses must have shape (..., P, 3) or (..., P, 7); got {tuple(part_poses.shape)}")
+        raise ShapeError(
+            f"part_poses must have shape (..., P, 3) or (..., P, 7); got {tuple(part_poses.shape)}"
+        )
     for name, value in (("part_poses", part_poses), ("density", density)):
-        check_tensor(name, value, shape=(), dtype=vertices.dtype, device=vertices.device, owner="vertices")
-    batch = check_broadcast(vertices=vertices.shape[:-2], part_poses=part_poses.shape[:-2])
+        check_tensor(
+            name,
+            value,
+            shape=(),
+            dtype=vertices.dtype,
+            device=vertices.device,
+            owner="vertices",
+        )
+    batch = check_broadcast(
+        vertices=vertices.shape[:-2], part_poses=part_poses.shape[:-2]
+    )
     empty = [part for part, faces in enumerate(topology.faces) if faces.shape[0] == 0]
     if empty:
-        raise ShapeError(f"part_inertias: part(s) {empty} have no faces; a part is a closed mesh of one or more faces")
+        raise ShapeError(
+            f"part_inertias: part(s) {empty} have no faces; a part is a closed mesh of one or more faces"
+        )
     per_part = density.broadcast_to((topology.num_parts,))
     positions = part_poses[..., :3]
     if check_mesh:
-        for part, (part_vertices, faces) in enumerate(topology.meshes(vertices, positions)):
+        for part, (part_vertices, faces) in enumerate(
+            topology.meshes(vertices, positions)
+        ):
             local = _to_part_frame(part_poses[..., part, None, :], part_vertices)
             inertia_of_mesh(local, faces, density=per_part[part], check_mesh=True)
-    mesh_ids, cap_ids, centroid_ids, centroid_slots, centroid_sizes, point_parts, point_counts, faces, face_parts = (
-        table.to(device=vertices.device) for table in topology._flat_tables()
-    )
+    (
+        mesh_ids,
+        cap_ids,
+        centroid_ids,
+        centroid_slots,
+        centroid_sizes,
+        point_parts,
+        point_counts,
+        faces,
+        face_parts,
+    ) = (table.to(device=vertices.device) for table in topology._flat_tables())
     blocks = [vertices.index_select(-2, mesh_ids), positions.index_select(-2, cap_ids)]
     if centroid_sizes.numel():
         sums = vertices.new_zeros((*vertices.shape[:-2], centroid_sizes.shape[0], 3))
         members = vertices.index_select(-2, centroid_ids)
-        sums = sums.scatter_add(-2, centroid_slots[:, None].expand(members.shape), members)
+        sums = sums.scatter_add(
+            -2, centroid_slots[:, None].expand(members.shape), members
+        )
         blocks.append(sums / centroid_sizes[:, None].to(dtype=vertices.dtype))
-    points = torch.cat([block.expand(*batch, *block.shape[-2:]) for block in blocks], dim=-2)
+    points = torch.cat(
+        [block.expand(*batch, *block.shape[-2:]) for block in blocks], dim=-2
+    )
 
     # inertia_of_mesh's integrals in world axes, each part about the mean of its points; the part frames rotate the
     # P results after, not the N points before.
     sum_points, sum_faces = (
-        _sum_into_parts(ids, topology.num_parts, points.dtype) for ids in (point_parts, face_parts)
+        _sum_into_parts(ids, topology.num_parts, points.dtype)
+        for ids in (point_parts, face_parts)
     )
     origins = sum_points(points.mT).mT / point_counts[:, None].to(dtype=points.dtype)
     centered = points - origins.index_select(-2, point_parts)
@@ -126,8 +160,14 @@ def part_inertias(
     # 2 recompiles.
     flat = centered.reshape(-1, *centered.shape[-2:])
     rows = 2**17 if flat.device.type == "cpu" else 2**19
-    chunks = (flat,) if torch.compiler.is_compiling() else flat.split(max(1, rows // faces.shape[0]))
-    moments = torch.cat([sum_faces(_face_moments(chunk, faces)).transpose(-3, -1) for chunk in chunks])
+    chunks = (
+        (flat,)
+        if torch.compiler.is_compiling()
+        else flat.split(max(1, rows // faces.shape[0]))
+    )
+    moments = torch.cat(
+        [sum_faces(_face_moments(chunk, faces)).transpose(-3, -1) for chunk in chunks]
+    )
     moments = moments.reshape(*batch, topology.num_parts, 13)
     signed_volume, signed_first, signed_second = (
         moments[..., 0] / 6.0,
@@ -136,17 +176,24 @@ def part_inertias(
     )
 
     # Fold each part's orientation, so either winding gives a physical mass and inertia.
-    orientation = torch.where(signed_volume < 0.0, -torch.ones_like(signed_volume), torch.ones_like(signed_volume))
+    orientation = torch.where(
+        signed_volume < 0.0,
+        -torch.ones_like(signed_volume),
+        torch.ones_like(signed_volume),
+    )
     volume = signed_volume * orientation
     com = signed_first * orientation.unsqueeze(-1) / volume.unsqueeze(-1)
-    central_second = signed_second.unflatten(-1, (3, 3)) * orientation[..., None, None] - volume[..., None, None] * (
-        com.unsqueeze(-1) * com.unsqueeze(-2)
-    )
+    central_second = signed_second.unflatten(-1, (3, 3)) * orientation[
+        ..., None, None
+    ] - volume[..., None, None] * (com.unsqueeze(-1) * com.unsqueeze(-2))
     if part_poses.shape[-1] == 7:
         rotation = so3.to_matrix(part_poses[..., 3:])
         central_second = rotation.mT @ central_second @ rotation
     eye = torch.eye(3, dtype=points.dtype, device=points.device)
-    inertia_per_density = central_second.diagonal(dim1=-2, dim2=-1).sum(dim=-1)[..., None, None] * eye - central_second
+    inertia_per_density = (
+        central_second.diagonal(dim1=-2, dim2=-1).sum(dim=-1)[..., None, None] * eye
+        - central_second
+    )
     return inertia_from_mass_com(
         per_part * volume,
         _to_part_frame(part_poses, com + origins),
@@ -167,7 +214,9 @@ def _face_moments(centered: torch.Tensor, faces: torch.Tensor) -> torch.Tensor:
     # thread-dependent order on CPU once the faces of all parts make it parallel; gather's (scatter_add) adds in order.
     # Not index_select either, which took 18 times as long along the last axis (one CPU thread, one SMPL body).
     corner_ids = faces.mT.flatten().expand(centered.shape[0], 3, -1)
-    corners = centered.mT.gather(-1, corner_ids).unflatten(-1, (3, faces.shape[0]))  # (B, 3, 3, F)
+    corners = centered.mT.gather(-1, corner_ids).unflatten(
+        -1, (3, faces.shape[0])
+    )  # (B, 3, 3, F)
     a, b, c = corners.split(1, dim=-2)
     volume6 = (a * torch.cross(b, c, dim=-3)).sum(dim=-3, keepdim=True)  # (B, 1, 1, F)
     first = volume6 * corners.sum(dim=-2, keepdim=True)  # (B, 3, 1, F)
@@ -181,11 +230,17 @@ def _face_moments(centered: torch.Tensor, faces: torch.Tensor) -> torch.Tensor:
     # one thread took twice as long. Taking v6 s as the sum of the v6 k would keep 3 floats less, but its float64
     # result left the oracle of tests/mass/test_inertia.py by more than its tolerance.
     shifted = (volume6 * corners).add_(first)
-    second = (corners.unsqueeze(-3) * shifted.unsqueeze(-4)).sum(dim=-2, keepdim=True).flatten(-4, -3)  # (B, 9, 1, F)
+    second = (
+        (corners.unsqueeze(-3) * shifted.unsqueeze(-4))
+        .sum(dim=-2, keepdim=True)
+        .flatten(-4, -3)
+    )  # (B, 9, 1, F)
     return torch.cat((volume6, first, second), dim=-3)
 
 
-def _sum_into_parts(parts: torch.Tensor, num_parts: int, dtype: torch.dtype) -> Callable[[torch.Tensor], torch.Tensor]:
+def _sum_into_parts(
+    parts: torch.Tensor, num_parts: int, dtype: torch.dtype
+) -> Callable[[torch.Tensor], torch.Tensor]:
     """The function that sums the columns of ``values (..., K, M)`` into their parts ``parts (M,)``: ``(..., K, P)``.
 
     A scatter_add on CPU, where it costs a pass over ``values`` (index_add adds one index at a time on one thread); a
@@ -194,9 +249,9 @@ def _sum_into_parts(parts: torch.Tensor, num_parts: int, dtype: torch.dtype) -> 
     for every chunk it sums: the backward of each product keeps its table. Both add in a fixed order.
     """
     if parts.device.type == "cpu":
-        return lambda values: values.new_zeros((*values.shape[:-1], num_parts)).scatter_add(
-            -1, parts.expand(values.shape), values
-        )
+        return lambda values: values.new_zeros(
+            (*values.shape[:-1], num_parts)
+        ).scatter_add(-1, parts.expand(values.shape), values)
     table = torch.nn.functional.one_hot(parts, num_parts).to(dtype=dtype)
     return lambda values: values @ table
 

@@ -22,7 +22,9 @@ NUM_BETAS = 10
 def _parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("model_path", type=Path, help="Converted neutral SMPL .npz")
-    parser.add_argument("output_dir", type=Path, help="Directory for per-case .npz files")
+    parser.add_argument(
+        "output_dir", type=Path, help="Directory for per-case .npz files"
+    )
     return parser.parse_args()
 
 
@@ -63,7 +65,9 @@ def _axis_angles(generator: torch.Generator, count: int) -> torch.Tensor:
     return directions * magnitudes
 
 
-def _case_grid() -> dict[str, tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor]]:
+def _case_grid() -> dict[
+    str, tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor]
+]:
     generator = torch.Generator().manual_seed(SEED)
     zeros_betas = torch.zeros(NUM_BETAS, dtype=torch.float64)
     zeros_orient = torch.zeros(3, dtype=torch.float64)
@@ -73,13 +77,20 @@ def _case_grid() -> dict[str, tuple[torch.Tensor, torch.Tensor, torch.Tensor, to
 
     for index in range(RANDOM_CASES):
         axes = _axis_angles(generator, 24)
-        betas = torch.randn(NUM_BETAS, generator=generator, dtype=torch.float64).clamp(-2.0, 2.0)
+        betas = torch.randn(NUM_BETAS, generator=generator, dtype=torch.float64).clamp(
+            -2.0, 2.0
+        )
         transl = torch.randn(3, generator=generator, dtype=torch.float64) * 0.25
         cases[f"random_{index:02d}"] = (betas, axes[0], axes[1:].flatten(), transl)
 
     beta_pose = _axis_angles(generator, 23).flatten()
     cases["beta_zero"] = (zeros_betas, zeros_orient, beta_pose, zeros_transl)
-    cases["beta_plus_two"] = (torch.full((NUM_BETAS,), 2.0, dtype=torch.float64), zeros_orient, beta_pose, zeros_transl)
+    cases["beta_plus_two"] = (
+        torch.full((NUM_BETAS,), 2.0, dtype=torch.float64),
+        zeros_orient,
+        beta_pose,
+        zeros_transl,
+    )
     cases["beta_minus_two"] = (
         torch.full((NUM_BETAS,), -2.0, dtype=torch.float64),
         zeros_orient,

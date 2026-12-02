@@ -16,12 +16,17 @@ from pathlib import Path
 
 import better_human
 
-MODULE_NAME_RATCHET: dict[str, str] = json.loads((Path(__file__).parent / "ratchets" / "module_names.json").read_text())
+MODULE_NAME_RATCHET: dict[str, str] = json.loads(
+    (Path(__file__).parent / "ratchets" / "module_names.json").read_text()
+)
 JOINT_INDEX_PARAMETERS = {"joint_id", "joint_ids", "joint_index", "joint_indices"}
 
 
 def _modules() -> list[str]:
-    return ["better_human"] + [name for _, name, _ in pkgutil.walk_packages(better_human.__path__, "better_human.")]
+    return ["better_human"] + [
+        name
+        for _, name, _ in pkgutil.walk_packages(better_human.__path__, "better_human.")
+    ]
 
 
 def _exported() -> Iterator[tuple[str, str, object]]:
@@ -60,7 +65,9 @@ def test_no_module_shares_a_name_with_an_exported_function() -> None:
 
 def test_module_name_ratchet_has_no_stale_entries() -> None:
     stale = sorted(MODULE_NAME_RATCHET.keys() - _shadowing_modules())
-    assert not stale, f"fixed or renamed; remove from tests/contract/ratchets/module_names.json: {stale}"
+    assert not stale, (
+        f"fixed or renamed; remove from tests/contract/ratchets/module_names.json: {stale}"
+    )
 
 
 def test_no_public_function_takes_a_joint_index() -> None:

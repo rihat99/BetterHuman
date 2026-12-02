@@ -39,7 +39,11 @@ class SegmentEditor:
         start_marquee: Callable[[], None],
     ) -> None:
         self.studio = studio
-        self.locked, self.on_status, self.start_marquee = locked, on_status, start_marquee
+        self.locked, self.on_status, self.start_marquee = (
+            locked,
+            on_status,
+            start_marquee,
+        )
         self.painting = False
         self.part = _UNASSIGNED
 
@@ -52,17 +56,34 @@ class SegmentEditor:
         locked, gui = self.locked, sidebar.gui
         self.part = _UNASSIGNED  # the paint target the new dropdown shows
         self.part_dropdown = sidebar.dropdown(
-            "Segment", "Part", options=self._options(), value=_UNASSIGNED, on_change=locked(self._set_part)
+            "Segment",
+            "Part",
+            options=self._options(),
+            value=_UNASSIGNED,
+            on_change=locked(self._set_part),
         )
         with sidebar.section("Segment"):
             self.new_part = gui.add_text("New part", initial_value="")
-        sidebar.button("Segment", "Add part", on_click=locked(lambda _=None: self.add_part(self.new_part.value)))
+        sidebar.button(
+            "Segment",
+            "Add part",
+            on_click=locked(lambda _=None: self.add_part(self.new_part.value)),
+        )
         self.paint_toggle = sidebar.checkbox(
-            "Segment", "Paint (click mesh)", value=False, on_change=locked(lambda value: self.set_painting(bool(value)))
+            "Segment",
+            "Paint (click mesh)",
+            value=False,
+            on_change=locked(lambda value: self.set_painting(bool(value))),
         )
         with sidebar.section("Segment"):
-            self.brush = gui.add_slider("Brush radius", min=0.005, max=0.2, step=0.005, initial_value=0.03)
-        sidebar.button("Segment", "Marquee select", on_click=locked(lambda _=None: self.start_marquee()))
+            self.brush = gui.add_slider(
+                "Brush radius", min=0.005, max=0.2, step=0.005, initial_value=0.03
+            )
+        sidebar.button(
+            "Segment",
+            "Marquee select",
+            on_click=locked(lambda _=None: self.start_marquee()),
+        )
         with sidebar.section("Segment"):
             self.saved = gui.add_dropdown("Saved", options=self._saved_options())
             self.save_name = gui.add_text("Save as", initial_value="custom")
@@ -73,7 +94,11 @@ class SegmentEditor:
             ("Reset to skinning", self.session.reset_segmentation),
             ("Build bodies", self.build_bodies),
         ):
-            sidebar.button("Segment", label, on_click=locked(lambda _=None, action=action: action()))
+            sidebar.button(
+                "Segment",
+                label,
+                on_click=locked(lambda _=None, action=action: action()),
+            )
         with sidebar.section("Segment"):
             self.mass_table = gui.add_markdown("")
 
@@ -112,31 +137,46 @@ class SegmentEditor:
         if not name or name in self.session.part_names:
             self.on_status(f"part name {name!r} is empty or taken")
             return
-        self.session.set_segmentation((*self.session.part_names, name), self.session.part_ids)
+        self.session.set_segmentation(
+            (*self.session.part_names, name), self.session.part_ids
+        )
         self.part = name
         self.refresh()
 
     def paint(self, center: np.ndarray) -> None:
         """Assign every vertex within the brush radius of ``center (3,)`` to the active part."""
-        ids = vertices_in_sphere(self.session.vertices.detach().cpu().numpy(), center, radius=float(self.brush.value))
+        ids = vertices_in_sphere(
+            self.session.vertices.detach().cpu().numpy(),
+            center,
+            radius=float(self.brush.value),
+        )
         self.assign(ids)
 
     def assign(self, vertex_ids: np.ndarray) -> None:
         """Assign ``vertex_ids (n,)`` to the active part (``-1`` for unassigned)."""
-        label = -1 if self.part == _UNASSIGNED else self.session.part_names.index(self.part)
+        label = (
+            -1 if self.part == _UNASSIGNED else self.session.part_names.index(self.part)
+        )
         part_ids = self.session.part_ids.clone()
         part_ids[torch.as_tensor(np.asarray(vertex_ids), dtype=torch.long)] = label
         self.session.set_segmentation(self.session.part_names, part_ids)
-        self.studio.layers.set_edit_vertices(np.flatnonzero(part_ids.cpu().numpy() == label) if label >= 0 else [])
+        self.studio.layers.set_edit_vertices(
+            np.flatnonzero(part_ids.cpu().numpy() == label) if label >= 0 else []
+        )
 
     def _as_parts(self) -> dict[str, list[int]]:
         ids = self.session.part_ids
-        parts = {name: torch.nonzero(ids == k).flatten().tolist() for k, name in enumerate(self.session.part_names)}
+        parts = {
+            name: torch.nonzero(ids == k).flatten().tolist()
+            for k, name in enumerate(self.session.part_names)
+        }
         return {name: vertices for name, vertices in parts.items() if vertices}
 
     def _apply(self, parts: dict[str, list[int]], *, source: str) -> None:
         persistence.check_vertex_ids(
-            (vertex for ids in parts.values() for vertex in ids), self.session.vertices.shape[0], source=source
+            (vertex for ids in parts.values() for vertex in ids),
+            self.session.vertices.shape[0],
+            source=source,
         )
         part_ids = torch.full((self.session.vertices.shape[0],), -1, dtype=torch.long)
         for k, vertices in enumerate(parts.values()):
@@ -163,7 +203,10 @@ class SegmentEditor:
     def load_builtin(self) -> None:
         """Load the shipped vertex segmentation of SMPL / SMPL-X."""
         family = self.studio.family
-        self._apply(persistence.builtin_segmentation(family), source=f"built-in segmentation {family!r}")
+        self._apply(
+            persistence.builtin_segmentation(family),
+            source=f"built-in segmentation {family!r}",
+        )
 
     def build_bodies(self) -> list[tuple[str, float]]:
         """Close each part mesh, integrate its mass at the session density and fill the mass table.
@@ -179,19 +222,33 @@ class SegmentEditor:
             identity.rest_vertices, neutral.skin_affines, weights=body.skin_matrix
         ).detach()
         authored = body.part_topology is not None and num_parts == body.spec.parts.count
-        if authored and torch.equal(torch.as_tensor(session.part_ids).to(body.spec.parts.ids), body.spec.parts.ids):
+        if authored and torch.equal(
+            torch.as_tensor(session.part_ids).to(body.spec.parts.ids),
+            body.spec.parts.ids,
+        ):
             # The body's own (possibly authored, closed) parts in their frames: the masses of the bake.
             topology = body.part_topology
-            part_poses = neutral.kinematics.joint_poses.index_select(-2, body.part_joint_ids).detach()
+            part_poses = neutral.kinematics.joint_poses.index_select(
+                -2, body.part_joint_ids
+            ).detach()
         else:
-            topology = PartTopology.from_part_ids(body.spec.faces, session.part_ids, num_parts=num_parts)
-            part_poses = vertices.new_zeros(num_parts, 3)  # centroid caps: a position only moves the part frame
+            topology = PartTopology.from_part_ids(
+                body.spec.faces, session.part_ids, num_parts=num_parts
+            )
+            part_poses = vertices.new_zeros(
+                num_parts, 3
+            )  # centroid caps: a position only moves the part frame
         density = session.body.density
         if density.numel() != num_parts:
             density = density.mean().expand(num_parts)
-        inertias = part_inertias(vertices, part_poses, topology=topology, density=density, check_mesh=True)
+        inertias = part_inertias(
+            vertices, part_poses, topology=topology, density=density, check_mesh=True
+        )
         masses = inertias[:, 0].tolist()
-        rows = [*zip(session.part_names, masses, strict=True), ("total", float(sum(masses)))]
+        rows = [
+            *zip(session.part_names, masses, strict=True),
+            ("total", float(sum(masses))),
+        ]
         table = "\n".join(f"| {name} | {mass:.2f} |" for name, mass in rows)
         self.mass_table.content = f"| part | kg |\n|---|---|\n{table}"
         self.on_status(f"built {num_parts} part bodies, total {rows[-1][1]:.2f} kg")

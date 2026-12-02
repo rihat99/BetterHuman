@@ -15,7 +15,12 @@ from better_human.core import Identity
 
 
 def root_wrench(
-    identity: Identity, contacts: Sequence[str], *, dt: float, q: str = "q", forces: str = "forces"
+    identity: Identity,
+    contacts: Sequence[str],
+    *,
+    dt: float,
+    q: str = "q",
+    forces: str = "forces",
 ) -> TermFn:
     """Root rows of inverse dynamics along a trajectory with contact forces: the physics residual of a motion.
 
@@ -44,18 +49,30 @@ def root_wrench(
     model = identity.model
     contacts = tuple(contacts)
     for name in contacts:
-        model.frame_id(name)  # an unknown frame raises here, not at the first evaluation
+        model.frame_id(
+            name
+        )  # an unknown frame raises here, not at the first evaluation
 
     def residual(pose: torch.Tensor, force: torch.Tensor) -> torch.Tensor:
         if pose.ndim != 3 or pose.shape[1] < 3:
-            raise ShapeError(f"root_wrench needs q (B, T >= 3, nq); got {tuple(pose.shape)}")
+            raise ShapeError(
+                f"root_wrench needs q (B, T >= 3, nq); got {tuple(pose.shape)}"
+            )
         if force.shape[:2] != pose.shape[:2] or force.shape[-2:] != (len(contacts), 3):
-            raise ShapeError(f"forces must be (B, T, {len(contacts)}, 3) matching q; got {tuple(force.shape)}")
-        velocity = difference(model, pose[:, :-1], pose[:, 1:]) / dt  # (B, T-1, nv) at half steps
+            raise ShapeError(
+                f"forces must be (B, T, {len(contacts)}, 3) matching q; got {tuple(force.shape)}"
+            )
+        velocity = (
+            difference(model, pose[:, :-1], pose[:, 1:]) / dt
+        )  # (B, T-1, nv) at half steps
         acceleration = (velocity[:, 1:] - velocity[:, :-1]) / dt  # (B, T-2, nv)
         mid_velocity = 0.5 * (velocity[:, 1:] + velocity[:, :-1])
         kinematics = forward_kinematics(model, pose[:, 1:-1])
-        wrenches = contact_wrenches(model, kinematics, forces=force[:, 1:-1], frames=contacts)
-        return inverse_dynamics(model, kinematics, v=mid_velocity, a=acceleration, external_forces=wrenches)[..., :6]
+        wrenches = contact_wrenches(
+            model, kinematics, forces=force[:, 1:-1], frames=contacts
+        )
+        return inverse_dynamics(
+            model, kinematics, v=mid_velocity, a=acceleration, external_forces=wrenches
+        )[..., :6]
 
     return TermFn(fn=residual, reads=(q, forces), window=3)

@@ -30,10 +30,16 @@ def mhr() -> bh.HumanModel:
     return bh.load("mhr", weight_path("MHR/converted", "mhr_lod1.npz"))
 
 
-def _setup(body: bh.HumanModel, key: str) -> tuple[StudioSession, GizmoController, list[str]]:
+def _setup(
+    body: bh.HumanModel, key: str
+) -> tuple[StudioSession, GizmoController, list[str]]:
     session = StudioSession(body, key)
     status: list[str] = []
-    return session, GizmoController(Viewer(server=FakeServer()), session, on_status=status.append), status
+    return (
+        session,
+        GizmoController(Viewer(server=FakeServer()), session, on_status=status.append),
+        status,
+    )
 
 
 def _angle(quat_a: np.ndarray, quat_b: np.ndarray) -> float:
@@ -46,7 +52,9 @@ def test_non_root_is_rotation_only(smpl: bh.HumanModel) -> None:
     props = gizmo.gizmo.handle.props
     assert props["disable_sliders"] is True and props["disable_axes"] is True
     assert status[-1] == f"posing {smpl.spec.joint_names[18]!r} (spherical)"
-    np.testing.assert_allclose(gizmo.gizmo.pose, session.joint_poses[18].numpy(), atol=1e-6)
+    np.testing.assert_allclose(
+        gizmo.gizmo.pose, session.joint_poses[18].numpy(), atol=1e-6
+    )
 
 
 def test_root_is_six_dof(smpl: bh.HumanModel) -> None:
@@ -100,13 +108,17 @@ def test_fixed_joint_reports_status(mhr: bh.HumanModel) -> None:
     assert gizmo.handle_for(fixed) is None
     gizmo.select(fixed)
     assert gizmo.gizmo is None
-    assert status[-1] == f"joint {mhr.spec.joint_names[fixed]!r} has no degree of freedom"
+    assert (
+        status[-1] == f"joint {mhr.spec.joint_names[fixed]!r} has no degree of freedom"
+    )
 
 
 @pytest.mark.licensed
 def test_mhr_channel_drag(mhr: bh.HumanModel) -> None:
     session, gizmo, _ = _setup(mhr, "mhr")
-    handle = next(h for h in session.handles if h.kind == "channels" and len(h.channels) == 3)
+    handle = next(
+        h for h in session.handles if h.kind == "channels" and len(h.channels) == 3
+    )
     gizmo.select(handle.native_index)
     assert gizmo.gizmo.handle.props["disable_sliders"] is True
     q_old = session.q.clone()

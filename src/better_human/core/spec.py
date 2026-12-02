@@ -25,7 +25,9 @@ class Corrective(ABC):
     """Pose-dependent vertex offsets computed from the features the family's rig gives."""
 
     @abstractmethod
-    def apply(self, feature: torch.Tensor, vertex_ids: torch.Tensor | None = None) -> torch.Tensor:
+    def apply(
+        self, feature: torch.Tensor, vertex_ids: torch.Tensor | None = None
+    ) -> torch.Tensor:
         """Offsets ``(..., V, 3)`` of features ``(..., P)``, or ``(..., M, 3)`` for ``vertex_ids (M,)``."""
 
 
@@ -36,7 +38,9 @@ class LinearCorrective(Corrective):
 
     posedirs: torch.Tensor
 
-    def apply(self, feature: torch.Tensor, vertex_ids: torch.Tensor | None = None) -> torch.Tensor:
+    def apply(
+        self, feature: torch.Tensor, vertex_ids: torch.Tensor | None = None
+    ) -> torch.Tensor:
         return _offsets(feature, self.posedirs, vertex_ids)
 
     def __repr__(self) -> str:
@@ -55,8 +59,14 @@ class MLPCorrective(Corrective):
     first_layer: torch.Tensor
     output: torch.Tensor
 
-    def apply(self, feature: torch.Tensor, vertex_ids: torch.Tensor | None = None) -> torch.Tensor:
-        return _offsets(torch.nn.functional.linear(feature, self.first_layer).relu(), self.output, vertex_ids)
+    def apply(
+        self, feature: torch.Tensor, vertex_ids: torch.Tensor | None = None
+    ) -> torch.Tensor:
+        return _offsets(
+            torch.nn.functional.linear(feature, self.first_layer).relu(),
+            self.output,
+            vertex_ids,
+        )
 
     def __repr__(self) -> str:
         (hidden, features), width = self.first_layer.shape, self.output.shape[1]
@@ -69,11 +79,16 @@ class MLPCorrective(Corrective):
 def _read_only(mapping: Mapping[Any, Any]) -> MappingProxyType:
     """A read-only copy of ``mapping`` whose mapping values are read-only too: frozen records stay frozen inside."""
     return MappingProxyType(
-        {key: _read_only(value) if isinstance(value, Mapping) else value for key, value in mapping.items()}
+        {
+            key: _read_only(value) if isinstance(value, Mapping) else value
+            for key, value in mapping.items()
+        }
     )
 
 
-def _offsets(feature: torch.Tensor, matrix: torch.Tensor, vertex_ids: torch.Tensor | None) -> torch.Tensor:
+def _offsets(
+    feature: torch.Tensor, matrix: torch.Tensor, vertex_ids: torch.Tensor | None
+) -> torch.Tensor:
     if vertex_ids is not None:
         matrix = matrix.unflatten(-1, (-1, 3))[:, vertex_ids].flatten(-2)
     return (feature @ matrix).unflatten(-1, (-1, 3))
@@ -157,18 +172,32 @@ class FamilySpec:
     def __post_init__(self) -> None:
         for name in ("identity_bases", "stream_bases", "provenance"):
             object.__setattr__(self, name, _read_only(getattr(self, name)))
-        num_vertices, num_joints = self.template_vertices.shape[0], len(self.joint_names)
-        if self.template_vertices.shape != (num_vertices, 3) or self.faces.ndim != 2 or self.faces.shape[1] != 3:
+        num_vertices, num_joints = (
+            self.template_vertices.shape[0],
+            len(self.joint_names),
+        )
+        if (
+            self.template_vertices.shape != (num_vertices, 3)
+            or self.faces.ndim != 2
+            or self.faces.shape[1] != 3
+        ):
             raise ShapeError("template_vertices must be (V, 3) and faces (F, 3)")
         if len(self.parents) != num_joints or self.parents[0] != -1:
-            raise ShapeError("parents must have one entry per joint and start with the root (-1)")
+            raise ShapeError(
+                "parents must have one entry per joint and start with the root (-1)"
+            )
         if self.file_joint_ids.shape != (num_joints,):
             raise ShapeError("file_joint_ids must be (J,)")
-        if self.skin_weights.shape != self.skin_indices.shape or self.skin_weights.shape[0] != num_vertices:
+        if (
+            self.skin_weights.shape != self.skin_indices.shape
+            or self.skin_weights.shape[0] != num_vertices
+        ):
             raise ShapeError("skin_weights and skin_indices must both be (V, K)")
         for group, basis in (*self.identity_bases.items(), *self.stream_bases.items()):
             if basis.shape[:2] != (num_vertices, 3):
-                raise ShapeError(f"blend group {group!r} must be (V, 3, n); got {tuple(basis.shape)}")
+                raise ShapeError(
+                    f"blend group {group!r} must be (V, 3, n); got {tuple(basis.shape)}"
+                )
         # HumanModel.bake(self, *, mass, **groups) takes each identity group as a keyword, so these names collide.
         for group in self.identity_bases:
             if group in ("self", "mass"):
@@ -182,7 +211,9 @@ class FamilySpec:
         if len(self.parts.density_categories) != self.parts.count or (
             closed is not None and len(closed) != self.parts.count
         ):
-            raise ShapeError("parts.density_categories and parts.closed_faces must have one entry per part")
+            raise ShapeError(
+                "parts.density_categories and parts.closed_faces must have one entry per part"
+            )
 
     @property
     def num_vertices(self) -> int:
@@ -232,4 +263,11 @@ class FamilySpec:
         return dense.scatter_add_(1, self.skin_indices, self.skin_weights)
 
 
-__all__ = ["Corrective", "FamilySpec", "Landmarks", "LinearCorrective", "MLPCorrective", "Parts"]
+__all__ = [
+    "Corrective",
+    "FamilySpec",
+    "Landmarks",
+    "LinearCorrective",
+    "MLPCorrective",
+    "Parts",
+]

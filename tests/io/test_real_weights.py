@@ -13,11 +13,15 @@ from better_human.io.schema import SMPL_SCHEMA, SMPLX_SCHEMA
 
 # A tool, not a module of the package: load it from its file.
 _SPEC = importlib.util.spec_from_file_location(
-    "convert_chumpy", Path(__file__).parents[2] / "tools" / "convert" / "smpl" / "convert_chumpy.py"
+    "convert_chumpy",
+    Path(__file__).parents[2] / "tools" / "convert" / "smpl" / "convert_chumpy.py",
 )
 convert_chumpy = importlib.util.module_from_spec(_SPEC)
 _SPEC.loader.exec_module(convert_chumpy)
-convert_model, load_chumpy_pickle = convert_chumpy.convert_model, convert_chumpy.load_chumpy_pickle
+convert_model, load_chumpy_pickle = (
+    convert_chumpy.convert_model,
+    convert_chumpy.load_chumpy_pickle,
+)
 
 
 @pytest.mark.licensed
@@ -70,7 +74,9 @@ def test_real_smpl_pickle_converts_losslessly_with_stub(tmp_path: Path) -> None:
         actual_regressor = converted["J_regressor"]
         assert actual_regressor.dtype == expected_regressor.dtype
         assert actual_regressor.shape == expected_regressor.shape
-        assert actual_regressor.tobytes(order="C") == expected_regressor.tobytes(order="C")
+        assert actual_regressor.tobytes(order="C") == expected_regressor.tobytes(
+            order="C"
+        )
 
     loaded = load_model_npz(destination, SMPL_SCHEMA)
     assert loaded["J_regressor"].layout == torch.strided

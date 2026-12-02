@@ -32,11 +32,17 @@ def test_a_segmentation_with_broken_semantics_is_a_format_error(
         fields["faces"][7, 1] = -1
     np.savez(tmp_path / "smpl_segmentation.npz", **fields)
     monkeypatch.setattr(mass_data, "_ASSETS", tmp_path)
-    with pytest.raises(FormatError, match=rf"smpl_segmentation\.npz: {match}.*Reconvert"):
+    with pytest.raises(
+        FormatError, match=rf"smpl_segmentation\.npz: {match}.*Reconvert"
+    ):
         mass_data.shipped_segmentation("smpl")
 
 
-@pytest.mark.parametrize(("family", "vertex_count", "part_count"), [("smpl", 6890, 24), ("smplx", 10475, 55)])
-def test_the_shipped_segmentations_pass_their_checks(family: str, vertex_count: int, part_count: int) -> None:
+@pytest.mark.parametrize(
+    ("family", "vertex_count", "part_count"), [("smpl", 6890, 24), ("smplx", 10475, 55)]
+)
+def test_the_shipped_segmentations_pass_their_checks(
+    family: str, vertex_count: int, part_count: int
+) -> None:
     num_vertices, parts = mass_data.shipped_segmentation(family)
     assert num_vertices == vertex_count and sorted(parts) == list(range(part_count))

@@ -6,7 +6,15 @@ residuals keep the leading batch axes and flatten their event axes. Identity gro
 (``problem.cached(baked_identity(human), name="identity")``) for shape fitting.
 """
 
-from .fitting import ground, joints, landmarks, points, pose_prior, reprojection, shape_prior
+from .fitting import (
+    ground,
+    joints,
+    landmarks,
+    points,
+    pose_prior,
+    reprojection,
+    shape_prior,
+)
 from .physics import root_wrench
 from .state import baked_identity, human_state
 

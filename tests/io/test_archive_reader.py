@@ -35,5 +35,7 @@ def test_reader_is_bitwise_np_load(family: str) -> None:
             value = loaded[name]
             actual = value if isinstance(value, np.ndarray) else value.numpy()
             expected = archive[name]
-            assert (actual.dtype, actual.shape) == (expected.dtype, expected.shape), name
+            assert (actual.dtype, actual.shape) == (expected.dtype, expected.shape), (
+                name
+            )
             assert actual.tobytes() == expected.tobytes(), name

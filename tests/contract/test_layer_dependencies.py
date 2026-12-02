@@ -21,7 +21,9 @@ from better_robot.testing import imported_packages
 
 ROOT = "better_human"
 SRC = Path(__file__).resolve().parents[2] / "src"
-EDGE_RATCHET: dict[str, str] = json.loads((Path(__file__).parent / "ratchets" / "edges.json").read_text())
+EDGE_RATCHET: dict[str, str] = json.loads(
+    (Path(__file__).parent / "ratchets" / "edges.json").read_text()
+)
 
 ALLOWED: dict[str, set[str]] = {
     "io": set(),
@@ -31,7 +33,15 @@ ALLOWED: dict[str, set[str]] = {
     "terms": {"core"},
     "viz": {"core"},  # the studio, not viz, reads and writes files
     "studio": {ROOT, "core", "families", "io", "mass", "viz"},
-    ROOT: {"core", "families", "io", "mass", "studio", "terms", "viz"},  # it lists them all
+    ROOT: {
+        "core",
+        "families",
+        "io",
+        "mass",
+        "studio",
+        "terms",
+        "viz",
+    },  # it lists them all
 }
 #: Every row may import ``better_robot.exceptions``: BetterHuman raises BetterRobot's errors and roots its own under
 #: ``BetterRobotError``.
@@ -49,7 +59,12 @@ BR_ALLOWED: dict[str, set[str]] = {
             "better_robot.lie",
             "better_robot.model",
         },
-        "terms": {"better_robot", "better_robot.dynamics", "better_robot.kinematics", "better_robot.optim"},
+        "terms": {
+            "better_robot",
+            "better_robot.dynamics",
+            "better_robot.kinematics",
+            "better_robot.optim",
+        },
         # viz.skin checks that the binds are the model's joint poses at q_neutral (so3).
         "viz": {"better_robot.lie", "better_robot.viewer"},
         # The studio takes Viewer, a first-level name, from BetterRobot's root.
@@ -63,7 +78,9 @@ def _forbidden_edges(src: Path) -> set[str]:
     """``"unit -> target"`` for every import of ``src / "better_human"`` outside the two tables."""
     edges = imported_packages(src, ROOT)
     new_units = sorted(edges.keys() - ALLOWED.keys())
-    assert not new_units, f"new units {new_units}: the owner's decision adds their rows to ALLOWED and BR_ALLOWED"
+    assert not new_units, (
+        f"new units {new_units}: the owner's decision adds their rows to ALLOWED and BR_ALLOWED"
+    )
     return {
         f"{unit} -> {target}"
         for unit, targets in edges.items()
@@ -84,13 +101,17 @@ def _dynamic_imports(src: Path) -> list[str]:
         for node in ast.walk(ast.parse(path.read_text())):
             if not (isinstance(node, ast.Call) and node.args):
                 continue
-            callee = node.func.attr if isinstance(node.func, ast.Attribute) else getattr(node.func, "id", None)
+            callee = (
+                node.func.attr
+                if isinstance(node.func, ast.Attribute)
+                else getattr(node.func, "id", None)
+            )
             if callee not in ("import_module", "__import__"):
                 continue
             name = node.args[0]
-            if not (isinstance(name, ast.Constant) and isinstance(name.value, str)) or name.value.startswith(
-                (ROOT, "better_robot", ".")
-            ):
+            if not (
+                isinstance(name, ast.Constant) and isinstance(name.value, str)
+            ) or name.value.startswith((ROOT, "better_robot", ".")):
                 found.append(f"{path.relative_to(src)}, line {node.lineno}")
     return found
 
@@ -98,8 +119,9 @@ def _dynamic_imports(src: Path) -> list[str]:
 def test_no_dynamic_import_hides_an_edge() -> None:
     """``importlib.import_module("better_human.families")`` would make an edge the tables never see."""
     found = _dynamic_imports(SRC)
-    assert not found, "dynamic imports of BetterHuman or BetterRobot units: import them statically:\n  " + "\n  ".join(
-        found
+    assert not found, (
+        "dynamic imports of BetterHuman or BetterRobot units: import them statically:\n  "
+        + "\n  ".join(found)
     )
 
 
@@ -108,14 +130,18 @@ def test_imports_follow_the_edge_tables() -> None:
     new = sorted(_forbidden_edges(SRC) - EDGE_RATCHET.keys())
     assert not new, (
         "imports outside the edge tables (tests/contract/test_layer_dependencies.py): move the code to a unit the "
-        "importer may import, or change the tables by the owner's decision:\n  " + "\n  ".join(new)
+        "importer may import, or change the tables by the owner's decision:\n  "
+        + "\n  ".join(new)
     )
 
 
 def test_edge_ratchet_has_no_stale_entries() -> None:
     """An edge that no longer exists leaves ``tests/contract/ratchets/edges.json`` in the commit that removes it."""
     stale = sorted(EDGE_RATCHET.keys() - _forbidden_edges(SRC))
-    assert not stale, "remove these edges from tests/contract/ratchets/edges.json:\n  " + "\n  ".join(stale)
+    assert not stale, (
+        "remove these edges from tests/contract/ratchets/edges.json:\n  "
+        + "\n  ".join(stale)
+    )
 
 
 def test_a_planted_import_is_a_forbidden_edge(tmp_path: Path) -> None:

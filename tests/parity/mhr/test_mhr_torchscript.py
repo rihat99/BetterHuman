@@ -37,8 +37,12 @@ def mhr_lod1_goldens() -> Path:
 
 # The oracle ships as TorchScript (`assets/mhr_model.pt`); torch 2.13 deprecates torch.jit.load yet still loads it.
 @pytest.mark.filterwarnings("ignore:`torch.jit.load` is deprecated:DeprecationWarning")
-def test_released_torchscript_agrees_with_pymomentum_goldens(mhr_lod1_goldens: Path) -> None:
-    model = torch.jit.load(weight_path("MHR", "assets/mhr_model.pt"), map_location="cpu")
+def test_released_torchscript_agrees_with_pymomentum_goldens(
+    mhr_lod1_goldens: Path,
+) -> None:
+    model = torch.jit.load(
+        weight_path("MHR", "assets/mhr_model.pt"), map_location="cpu"
+    )
     model.eval()
     try:
         with torch.inference_mode():
@@ -48,14 +52,18 @@ def test_released_torchscript_agrees_with_pymomentum_goldens(mhr_lod1_goldens: P
                 with np.load(golden_path, allow_pickle=False) as golden:
                     length_scale = float(golden["length_scale_to_meters"])
                     identity = torch.from_numpy(golden["identity_coeffs"])[None]
-                    model_parameters = torch.from_numpy(golden["model_parameters"])[None]
+                    model_parameters = torch.from_numpy(golden["model_parameters"])[
+                        None
+                    ]
                     expression = (
                         torch.from_numpy(golden["face_expression"])[None]
                         if bool(golden["face_expression_present"])
                         else torch.zeros(1, 72, dtype=torch.float32)
                     )
                     apply_correctives = bool(golden["apply_correctives"])
-                    expected_vertices = torch.from_numpy(golden["vertices"]) * length_scale
+                    expected_vertices = (
+                        torch.from_numpy(golden["vertices"]) * length_scale
+                    )
                     expected_state = torch.from_numpy(golden["skel_state"])
 
                 vertices_cm, state = model(
@@ -71,21 +79,29 @@ def test_released_torchscript_agrees_with_pymomentum_goldens(mhr_lod1_goldens: P
                 vertices = vertices_cm[0] * length_scale
                 state = state[0]
                 vertex_error = (vertices - expected_vertices).abs().amax().item()
-                position_error = (state[..., :3] - expected_state[..., :3]).abs().amax().item() * length_scale
+                position_error = (
+                    state[..., :3] - expected_state[..., :3]
+                ).abs().amax().item() * length_scale
                 quaternion_error = _sign_invariant_quaternion_error(
                     state[..., 3:7],
                     expected_state[..., 3:7],
                 )
-                scale_error = (state[..., 7] - expected_state[..., 7]).abs().amax().item()
+                scale_error = (
+                    (state[..., 7] - expected_state[..., 7]).abs().amax().item()
+                )
 
-                assert vertex_error <= VERTEX_ATOL_METERS, f"{case}: TorchScript vertex max error {vertex_error:.9e} m"
+                assert vertex_error <= VERTEX_ATOL_METERS, (
+                    f"{case}: TorchScript vertex max error {vertex_error:.9e} m"
+                )
                 assert position_error <= POSITION_ATOL_METERS, (
                     f"{case}: TorchScript position max error {position_error:.9e} m"
                 )
                 assert quaternion_error <= QUATERNION_ATOL, (
                     f"{case}: TorchScript quaternion max error {quaternion_error:.9e}"
                 )
-                assert scale_error <= SCALE_ATOL, f"{case}: TorchScript scale max error {scale_error:.9e}"
+                assert scale_error <= SCALE_ATOL, (
+                    f"{case}: TorchScript scale max error {scale_error:.9e}"
+                )
     finally:
         del model
         gc.collect()

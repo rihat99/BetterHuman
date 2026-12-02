@@ -82,7 +82,9 @@ def soma(
     check_dtype(dtype)
     device = torch.device("cpu" if device is None else device)
     path = weight_path("SOMA", "soma_mid.npz", path=path)
-    arrays = load_model_npz(path, SOMA_SCHEMA, exclude_fields=() if correctives else SOMA_CORRECTIVE_FIELDS)
+    arrays = load_model_npz(
+        path, SOMA_SCHEMA, exclude_fields=() if correctives else SOMA_CORRECTIVE_FIELDS
+    )
 
     def floats(name: str) -> torch.Tensor:
         return arrays[name].to(device=device, dtype=dtype)
@@ -95,15 +97,23 @@ def soma(
             )
         rows, columns = arrays["corrective_output_indices"].to(device)
         values = floats("corrective_output_values")
-        output = values.new_zeros(arrays["corrective_output_shape"].tolist()).index_put_((rows, columns), values)
-        corrective = MLPCorrective(floats("corrective_first_layer").T.contiguous(), output)
+        output = values.new_zeros(
+            arrays["corrective_output_shape"].tolist()
+        ).index_put_((rows, columns), values)
+        corrective = MLPCorrective(
+            floats("corrective_first_layer").T.contiguous(), output
+        )
     public_ids = arrays["public_joint_ids"].to(device)
-    strongest = public_ids[arrays["public_skin_weights"].to(device).argmax(-1)]  # twist helpers count for their parent
+    strongest = public_ids[
+        arrays["public_skin_weights"].to(device).argmax(-1)
+    ]  # twist helpers count for their parent
     part_joints, part_ids = torch.unique(strongest, return_inverse=True)
     joint_names = tuple(str(name) for name in arrays["joint_names"])
     density_tables = shipped_density_tables()
     try:
-        categories = tuple(_DENSITY_CATEGORIES[joint_names[joint]] for joint in part_joints.tolist())
+        categories = tuple(
+            _DENSITY_CATEGORIES[joint_names[joint]] for joint in part_joints.tolist()
+        )
     except KeyError as error:
         raise FormatError(
             f"{path}: the part of joint {error.args[0]!r} has no SOMA density category; "

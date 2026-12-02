@@ -23,9 +23,21 @@ SKIP_MARKS = {"skip", "skipif", "xfail"}
 def _offences(tree: ast.AST) -> list[tuple[int, str]]:
     found = []
     for node in ast.walk(tree):
-        if isinstance(node, ast.ImportFrom) and node.module and node.module.split(".")[0] == "pytest":
-            found += [(node.lineno, f"from {node.module} import {a.name}") for a in node.names if a.name in SKIP_CALLS]
-        elif isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name) and node.value.id == "pytest":
+        if (
+            isinstance(node, ast.ImportFrom)
+            and node.module
+            and node.module.split(".")[0] == "pytest"
+        ):
+            found += [
+                (node.lineno, f"from {node.module} import {a.name}")
+                for a in node.names
+                if a.name in SKIP_CALLS
+            ]
+        elif (
+            isinstance(node, ast.Attribute)
+            and isinstance(node.value, ast.Name)
+            and node.value.id == "pytest"
+        ):
             if node.attr in SKIP_CALLS:
                 found.append((node.lineno, f"pytest.{node.attr}"))
         elif isinstance(node, ast.Attribute) and node.attr in SKIP_MARKS:
@@ -41,8 +53,9 @@ def test_no_test_skips_or_expects_failure() -> None:
         for path in sorted(TESTS.rglob("*.py"))
         for line, what in _offences(ast.parse(path.read_text()))
     ]
-    assert not offences, "skips and xfails under tests/ (mark the test licensed or cuda instead):\n" + "\n".join(
-        offences
+    assert not offences, (
+        "skips and xfails under tests/ (mark the test licensed or cuda instead):\n"
+        + "\n".join(offences)
     )
 
 

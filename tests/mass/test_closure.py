@@ -35,7 +35,9 @@ def _volume(vertices: torch.Tensor, faces: torch.Tensor) -> float:
 
 
 def _is_closed(faces: torch.Tensor) -> bool:
-    counts = Counter((a, b) for face in faces.tolist() for a, b in zip(face, face[1:] + face[:1]))
+    counts = Counter(
+        (a, b) for face in faces.tolist() for a, b in zip(face, face[1:] + face[:1])
+    )
     return all(count == 1 and counts[(b, a)] == 1 for (a, b), count in counts.items())
 
 
@@ -49,7 +51,14 @@ def _is_closed(faces: torch.Tensor) -> bool:
         ("smplx", {"face": False}, 1e-12, 3e-5),
         ("smplx", {"hands": False, "face": False}, 1e-12, 3e-5),
     ],
-    ids=["smpl", "smplh", "smplh-no-hands", "smplx", "smplx-no-face", "smplx-no-hands-no-face"],
+    ids=[
+        "smpl",
+        "smplh",
+        "smplh-no-hands",
+        "smplx",
+        "smplx-no-face",
+        "smplx-no-hands-no-face",
+    ],
 )
 def test_parts_are_closed_and_their_volumes_sum_to_the_mesh(
     family: str, options: dict, tolerance: float, centroid_tolerance: float
@@ -59,27 +68,39 @@ def test_parts_are_closed_and_their_volumes_sum_to_the_mesh(
     identity = human.bake()
     topology = human.part_topology
     meshes = topology.meshes(identity.rest_vertices, identity.rest_joint_translations)
-    assert [part for part, (_, faces) in enumerate(meshes) if not _is_closed(faces)] == []
+    assert [
+        part for part, (_, faces) in enumerate(meshes) if not _is_closed(faces)
+    ] == []
     mesh_faces = {tuple(sorted(face)) for face in spec.faces.tolist()}
     closing = [
         face
         for vertex_ids, faces in zip(topology.vertex_ids, topology.faces, strict=True)
-        for face in vertex_ids[faces[(faces < vertex_ids.shape[0]).all(dim=-1)]].tolist()
+        for face in vertex_ids[
+            faces[(faces < vertex_ids.shape[0]).all(dim=-1)]
+        ].tolist()
         if tuple(sorted(face)) not in mesh_faces
     ]
-    closed = torch.cat((spec.faces, torch.tensor(closing, dtype=spec.faces.dtype).reshape(-1, 3)))
+    closed = torch.cat(
+        (spec.faces, torch.tensor(closing, dtype=spec.faces.dtype).reshape(-1, 3))
+    )
     part_volume = sum(_volume(vertices, faces) for vertices, faces in meshes)
     for reference, bound in ((closed, tolerance), (spec.faces, centroid_tolerance)):
-        whole = PartTopology.from_part_ids(reference, torch.zeros(spec.num_vertices, dtype=torch.long), num_parts=1)
+        whole = PartTopology.from_part_ids(
+            reference, torch.zeros(spec.num_vertices, dtype=torch.long), num_parts=1
+        )
         ((mesh_vertices, mesh_faces),) = whole.meshes(identity.rest_vertices)
         mesh_volume = _volume(mesh_vertices, mesh_faces)
         assert abs(part_volume - mesh_volume) / mesh_volume <= bound
 
 
 @pytest.mark.parametrize(
-    "dropped", [["left_hand", "right_hand"], ["left_elbow", "left_wrist", "left_hand"]], ids=["hands", "left-forearm"]
+    "dropped",
+    [["left_hand", "right_hand"], ["left_elbow", "left_wrist", "left_hand"]],
+    ids=["hands", "left-forearm"],
 )
-def test_drop_joints_merges_authored_parts_and_conserves_mass(dropped: list[str]) -> None:
+def test_drop_joints_merges_authored_parts_and_conserves_mass(
+    dropped: list[str],
+) -> None:
     """The baked total mass is kept; each untouched part's closed mesh integrates bitwise as before.
 
     The baked inertias of untouched parts differ from the full model's in the last bits (about 4e-14 relative): the
@@ -92,16 +113,29 @@ def test_drop_joints_merges_authored_parts_and_conserves_mass(dropped: list[str]
         human = bh.HumanModel.from_spec(current, density=1000.0)
         identity = human.bake()
         totals.append(float(identity.model.body_inertias[..., 0].sum()))
-        meshes = human.part_topology.meshes(identity.rest_vertices, identity.rest_joint_translations)
+        meshes = human.part_topology.meshes(
+            identity.rest_vertices, identity.rest_joint_translations
+        )
         names = [current.joint_names[joint] for joint in current.parts.joints]
-        parts.append({name: inertia_of_mesh(*mesh, density=1000.0) for name, mesh in zip(names, meshes, strict=True)})
+        parts.append(
+            {
+                name: inertia_of_mesh(*mesh, density=1000.0)
+                for name, mesh in zip(names, meshes, strict=True)
+            }
+        )
     assert abs(totals[1] - totals[0]) / totals[0] <= 1e-6
     full, merged = parts
-    ancestors = {spec.joint_names[spec.parents[spec.joint_id(name)]] for name in dropped} - set(dropped)
-    assert {name for name in merged if not torch.equal(merged[name], full[name])} <= ancestors
+    ancestors = {
+        spec.joint_names[spec.parents[spec.joint_id(name)]] for name in dropped
+    } - set(dropped)
+    assert {
+        name for name in merged if not torch.equal(merged[name], full[name])
+    } <= ancestors
 
 
-def test_drop_joints_keeps_the_volume_and_gives_the_merged_volume_the_survivor_density() -> None:
+def test_drop_joints_keeps_the_volume_and_gives_the_merged_volume_the_survivor_density() -> (
+    None
+):
     """At a non-uniform density the merged part keeps its survivor's density.
 
     The total volume is kept; the total mass changes by each dropped part's volume times its density difference to
@@ -114,14 +148,21 @@ def test_drop_joints_keeps_the_volume_and_gives_the_merged_volume_the_survivor_d
     for current in (spec, bh.families.drop_joints(spec, dropped)):
         human = bh.HumanModel.from_spec(current, density="Dempster")
         identity = human.bake()
-        meshes = human.part_topology.meshes(identity.rest_vertices, identity.rest_joint_translations)
+        meshes = human.part_topology.meshes(
+            identity.rest_vertices, identity.rest_joint_translations
+        )
         names = [current.joint_names[joint] for joint in current.parts.joints]
-        volumes.append(dict(zip(names, (_volume(*mesh) for mesh in meshes), strict=True)))
+        volumes.append(
+            dict(zip(names, (_volume(*mesh) for mesh in meshes), strict=True))
+        )
         densities.append(dict(zip(names, human.density.tolist(), strict=True)))
         masses.append(float(identity.model.body_inertias[..., 0].sum()))
     (full, reduced), (full_density, reduced_density) = volumes, densities
     assert abs(sum(reduced.values()) - sum(full.values())) <= 1e-12 * sum(full.values())
     assert reduced_density["left_shoulder"] == full_density["left_shoulder"]
-    change = sum(full[name] * (full_density["left_shoulder"] - full_density[name]) for name in dropped)
+    change = sum(
+        full[name] * (full_density["left_shoulder"] - full_density[name])
+        for name in dropped
+    )
     assert change < -0.08
     assert abs((masses[1] - masses[0]) - change) <= 1e-12 * masses[0]

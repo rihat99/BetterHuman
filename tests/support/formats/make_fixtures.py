@@ -42,10 +42,16 @@ HEADER = ("format", "format_version", "provenance")
 #: ``short name -> (schema, fields only v1 carries)``.
 ARCHIVES = {
     "mhr": (MHR_SCHEMA, {"coordinate_axis": np.asarray("+x")}),
-    "soma": (SOMA_SCHEMA, {"lod": np.asarray("mid"), "source": np.asarray('{"package": "py-soma-x"}')}),
+    "soma": (
+        SOMA_SCHEMA,
+        {"lod": np.asarray("mid"), "source": np.asarray('{"package": "py-soma-x"}')},
+    ),
 }
 #: ``short name -> schema`` of the archives with one version, written with their header and constants only.
-FIRST_VERSION = {"segmentation": SEGMENTATION_SCHEMA, "density_tables": DENSITY_TABLES_SCHEMA}
+FIRST_VERSION = {
+    "segmentation": SEGMENTATION_SCHEMA,
+    "density_tables": DENSITY_TABLES_SCHEMA,
+}
 #: ``short name -> field order`` the fixtures were written in: the schemas of 2026-11-06, header first.
 WRITTEN = {
     "mhr": (
@@ -76,8 +82,16 @@ WRITTEN = {
 #: ``short name -> fields with real values``: the ones the loaders check, and the two the converters still write
 #: that the schemas no longer list.
 CHECKED = {
-    "mhr": {"lod": np.asarray(1, dtype=np.int64), "up_axis": np.asarray("+y"), "forward_axis": np.asarray("+z")},
-    "soma": {"unit": np.asarray("m"), "up_axis": np.asarray("+y"), "forward_axis": np.asarray("+z")},
+    "mhr": {
+        "lod": np.asarray(1, dtype=np.int64),
+        "up_axis": np.asarray("+y"),
+        "forward_axis": np.asarray("+z"),
+    },
+    "soma": {
+        "unit": np.asarray("m"),
+        "up_axis": np.asarray("+y"),
+        "forward_axis": np.asarray("+z"),
+    },
 }
 
 
@@ -94,7 +108,11 @@ def _fields(short: str, schema: ModelSchema) -> dict[str, np.ndarray]:
             continue
         spec = schema.fields[name]
         shape = tuple(
-            axis if isinstance(axis, int) else sizes["V"] * 3 if axis == VERTEX_COORDINATES else sizes[axis]
+            axis
+            if isinstance(axis, int)
+            else sizes["V"] * 3
+            if axis == VERTEX_COORDINATES
+            else sizes[axis]
             for axis in spec.shape
         )
         dtype = np.dtype({"str": "<U4"}.get(spec.dtype, spec.dtype))
@@ -113,7 +131,12 @@ def main(out: Path) -> None:
     out.mkdir(parents=True, exist_ok=True)
     for short, (schema, v1_only) in ARCHIVES.items():
         body = _fields(short, schema)
-        np.savez_compressed(out / f"{short}_v1.npz", format_version=np.asarray(1, dtype=np.int64), **v1_only, **body)
+        np.savez_compressed(
+            out / f"{short}_v1.npz",
+            format_version=np.asarray(1, dtype=np.int64),
+            **v1_only,
+            **body,
+        )
         header = {
             "format": np.asarray(schema.format),
             "format_version": np.asarray(2, dtype=np.int64),
@@ -127,16 +150,33 @@ def main(out: Path) -> None:
             "provenance": np.asarray('{"converter": "tests/support/formats fixture"}'),
         }
         np.savez_compressed(out / f"{short}_v1.npz", **header, **_fields(short, schema))
-    v0 = {"legacy": 331, "default": {"vertex": 100, "joint": None}, "named": {"vertex": 200, "joint": "left_wrist"}}
+    v0 = {
+        "legacy": 331,
+        "default": {"vertex": 100, "joint": None},
+        "named": {"vertex": 200, "joint": "left_wrist"},
+    }
     (out / "frame_set_v0.json").write_text(json.dumps(v0, indent=2) + "\n")
     write_frame_set(
-        out / "frame_set_v1.json", {"legacy": (331, None), "default": (100, None), "named": (200, "left_wrist")}
+        out / "frame_set_v1.json",
+        {"legacy": (331, None), "default": (100, None), "named": (200, "left_wrist")},
     )
-    (out / "studio_segmentation_v0.json").write_text(json.dumps({"head": [0, 1, 2], "torso": [3, 4]}, indent=2))
-    write_segmentation(out / "studio_segmentation_v1.json", {"head": [0, 1, 2], "torso": [3, 4]})
-    write_pose(out / "studio_pose_v1.json", Pose(joint_names=("root", "spine"), q=(0.0, 0.5, -0.25)))
-    fixtures = sorted(path for path in out.iterdir() if path.suffix in {".npz", ".json"})
-    listing = "".join(f"{hashlib.sha256(path.read_bytes()).hexdigest()}  {path.name}\n" for path in fixtures)
+    (out / "studio_segmentation_v0.json").write_text(
+        json.dumps({"head": [0, 1, 2], "torso": [3, 4]}, indent=2)
+    )
+    write_segmentation(
+        out / "studio_segmentation_v1.json", {"head": [0, 1, 2], "torso": [3, 4]}
+    )
+    write_pose(
+        out / "studio_pose_v1.json",
+        Pose(joint_names=("root", "spine"), q=(0.0, 0.5, -0.25)),
+    )
+    fixtures = sorted(
+        path for path in out.iterdir() if path.suffix in {".npz", ".json"}
+    )
+    listing = "".join(
+        f"{hashlib.sha256(path.read_bytes()).hexdigest()}  {path.name}\n"
+        for path in fixtures
+    )
     (out / "SHA256SUMS").write_text(listing)
 
 

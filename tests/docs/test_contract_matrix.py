@@ -24,7 +24,10 @@ STRENGTH = re.compile(r"\b(?:MUST|SHOULD)\b")
 
 
 def _enforcers(text: str) -> set[str]:
-    return {f"{m['path']}::{m['name']}" if m["name"] else m["path"] for m in TEST.finditer(text)}
+    return {
+        f"{m['path']}::{m['name']}" if m["name"] else m["path"]
+        for m in TEST.finditer(text)
+    }
 
 
 def _page_rules() -> dict[str, set[str]]:
@@ -33,8 +36,12 @@ def _page_rules() -> dict[str, set[str]]:
     heads = list(RULE.finditer(text))
     rules = {}
     for i, head in enumerate(heads):
-        body = text[head.end() : heads[i + 1].start() if i + 1 < len(heads) else len(text)]
-        paragraph = next((p for p in body.split("\n\n") if p.startswith("Enforcement:")), "")
+        body = text[
+            head.end() : heads[i + 1].start() if i + 1 < len(heads) else len(text)
+        ]
+        paragraph = next(
+            (p for p in body.split("\n\n") if p.startswith("Enforcement:")), ""
+        )
         rules[head["id"]] = _enforcers(paragraph)
     return rules
 
@@ -44,7 +51,11 @@ def _index_section(title: str) -> str:
 
 
 def _matrix_rows() -> dict[str, set[str]]:
-    rows = re.findall(r"^\| (H-[A-Z]+-\d+) \| (.*) \|$", _index_section("Enforcement matrix"), re.MULTILINE)
+    rows = re.findall(
+        r"^\| (H-[A-Z]+-\d+) \| (.*) \|$",
+        _index_section("Enforcement matrix"),
+        re.MULTILINE,
+    )
     return {rule: _enforcers(cell) for rule, cell in rows}
 
 
@@ -55,12 +66,15 @@ def test_every_rule_is_in_the_matrix_with_the_same_enforcers() -> None:
 
 def test_every_rule_has_an_enforcer_that_exists() -> None:
     """A rule names at least one test, and every test the index or the rules page cites exists."""
-    assert all(_page_rules().values()), [rule for rule, enforcers in _page_rules().items() if not enforcers]
+    assert all(_page_rules().values()), [
+        rule for rule, enforcers in _page_rules().items() if not enforcers
+    ]
     missing = []
     for match in TEST.finditer(RULES.read_text() + INDEX.read_text()):
         target = REPO / match["path"]
         if not target.is_file() or (
-            match["name"] and not re.search(rf"^def {match['name']}\(", target.read_text(), re.M)
+            match["name"]
+            and not re.search(rf"^def {match['name']}\(", target.read_text(), re.M)
         ):
             missing.append(match[0])
     assert not missing, f"cite an existing test: {sorted(set(missing))}"
@@ -68,16 +82,29 @@ def test_every_rule_has_an_enforcer_that_exists() -> None:
 
 def test_every_betterrobot_row_has_an_enforcer() -> None:
     """Each row of the table of BetterRobot rules names at least one test."""
-    rows = re.findall(r"^\| (.+) \| (.*) \|$", _index_section("BetterRobot rules that hold here"), re.M)
-    unenforced = [rule for rule, cell in rows[1:] if not _enforcers(cell)]  # rows[0] is the header
-    assert rows[1:] and not unenforced, f"name the test that enforces each of these rows: {unenforced}"
+    rows = re.findall(
+        r"^\| (.+) \| (.*) \|$",
+        _index_section("BetterRobot rules that hold here"),
+        re.M,
+    )
+    unenforced = [
+        rule for rule, cell in rows[1:] if not _enforcers(cell)
+    ]  # rows[0] is the header
+    assert rows[1:] and not unenforced, (
+        f"name the test that enforces each of these rows: {unenforced}"
+    )
 
 
 def test_every_contract_test_is_cited_by_the_index() -> None:
     """A module of ``tests/contract/`` is in the matrix or in the table of BetterRobot rules."""
     cited = {match["path"] for match in TEST.finditer(INDEX.read_text())}
-    modules = {path.relative_to(REPO).as_posix() for path in (REPO / "tests" / "contract").glob("test_*.py")}
-    assert not modules - cited, f"name the rule each of these enforces in the index: {sorted(modules - cited)}"
+    modules = {
+        path.relative_to(REPO).as_posix()
+        for path in (REPO / "tests" / "contract").glob("test_*.py")
+    }
+    assert not modules - cited, (
+        f"name the rule each of these enforces in the index: {sorted(modules - cited)}"
+    )
 
 
 def test_strength_words_sit_in_rule_headings() -> None:
@@ -88,4 +115,6 @@ def test_strength_words_sit_in_rule_headings() -> None:
         for number, line in enumerate(page.read_text().splitlines(), start=1)
         if STRENGTH.search(line) and not RULE.match(line)
     ]
-    assert not stray, f"give these rules an ID and an enforcer, or drop the strength word: {stray}"
+    assert not stray, (
+        f"give these rules an ID and an enforcer, or drop the strength word: {stray}"
+    )

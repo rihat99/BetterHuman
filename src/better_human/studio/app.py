@@ -11,7 +11,12 @@ import numpy as np
 import torch
 from better_robot import Viewer
 from better_robot.exceptions import ArgumentError, BetterRobotError, UnknownNameError
-from better_robot.viewer.tools import CameraFrustum, nearest_on_ray, ray_hit, vertices_in_rect
+from better_robot.viewer.tools import (
+    CameraFrustum,
+    nearest_on_ray,
+    ray_hit,
+    vertices_in_rect,
+)
 
 import better_human as bh
 from better_human.studio import persistence
@@ -74,25 +79,38 @@ class HumanStudio:
         self.family, self.gender, self.lod = _family(family), gender, lod
         self.generator = generator
         self.density, self._start_density, self.opacity = density, density, 1.0
-        self._uniform_density = 1000.0 if isinstance(density, str) else float(density)  # the dropdown's uniform entry
+        self._uniform_density = (
+            1000.0 if isinstance(density, str) else float(density)
+        )  # the dropdown's uniform entry
         self.paths = persistence.StudioPaths(Path(data_root).expanduser())
         self.mode = "pose"
         self.status = ""
         started = time.perf_counter()
         body = self._load_body()
         self.session = StudioSession(body, self._key(), self._default_frames(body))
-        self.viewer = Viewer(host=host, port=port, theme=HUMAN_THEME, ground=False, server=server)
+        self.viewer = Viewer(
+            host=host, port=port, theme=HUMAN_THEME, ground=False, server=server
+        )
         self.sidebar = self.viewer.sidebar
         self.layers = StudioLayers(self.viewer, self.session, theme=self.viewer.theme)
-        self.gizmo = GizmoController(self.viewer, self.session, on_status=self._set_status)
-        self.segment = SegmentEditor(
-            self, locked=self._locked, on_status=self._set_status, start_marquee=self._start_marquee
+        self.gizmo = GizmoController(
+            self.viewer, self.session, on_status=self._set_status
         )
-        self.frames = FramesEditor(self, locked=self._locked, on_status=self._set_status)
+        self.segment = SegmentEditor(
+            self,
+            locked=self._locked,
+            on_status=self._set_status,
+            start_marquee=self._start_marquee,
+        )
+        self.frames = FramesEditor(
+            self, locked=self._locked, on_status=self._set_status
+        )
         self.session.subscribe(self._on_change)
         self._build_sidebar()
         self.viewer.on_pointer("click", self._locked(self._on_click))
-        self._set_status(f"{self._key()} loaded in {time.perf_counter() - started:.1f}s")
+        self._set_status(
+            f"{self._key()} loaded in {time.perf_counter() - started:.1f}s"
+        )
 
     def __repr__(self) -> str:
         return f"HumanStudio({self._key()}, mode={self.mode})"
@@ -116,7 +134,10 @@ class HumanStudio:
         frames = body.contact_frames
         if frames is None:
             return {}
-        return {name: FrameEntry(int(vertex)) for name, vertex in zip(frames.names, frames.vertex_ids, strict=True)}
+        return {
+            name: FrameEntry(int(vertex))
+            for name, vertex in zip(frames.names, frames.vertex_ids, strict=True)
+        }
 
     def _build_sidebar(self) -> None:
         # Status and Model stay for the whole run; the sections after them depend on the body (_build_body_sections).
@@ -124,25 +145,51 @@ class HumanStudio:
         with sidebar.section("Status"):
             self.status_text = gui.add_markdown("")
             self.selection_text = gui.add_markdown("")
-        sidebar.button("Status", "Reset pose", on_click=locked(lambda _=None: self.session.reset_pose()))
-        sidebar.button("Status", "Deselect joint", on_click=locked(lambda _=None: self.select_joint(None)))
-        sidebar.button("Status", "Deselect frame", on_click=locked(lambda _=None: self._deselect_frame()))
+        sidebar.button(
+            "Status",
+            "Reset pose",
+            on_click=locked(lambda _=None: self.session.reset_pose()),
+        )
+        sidebar.button(
+            "Status",
+            "Deselect joint",
+            on_click=locked(lambda _=None: self.select_joint(None)),
+        )
+        sidebar.button(
+            "Status",
+            "Deselect frame",
+            on_click=locked(lambda _=None: self._deselect_frame()),
+        )
         self.family_input = sidebar.dropdown(
-            "Model", "Family", options=_FAMILIES, value=self.family, on_change=locked(self._sync_model_inputs)
+            "Model",
+            "Family",
+            options=_FAMILIES,
+            value=self.family,
+            on_change=locked(self._sync_model_inputs),
         )
         with sidebar.section("Model"):
             self.gender_input = gui.add_dropdown(
-                "Gender", options=_GENDERS, initial_value=self.gender, disabled=self.family == "mhr"
+                "Gender",
+                options=_GENDERS,
+                initial_value=self.gender,
+                disabled=self.family == "mhr",
             )
             self.lod_input = gui.add_slider(
-                "LOD", min=0, max=_MHR_LODS - 1, step=1, initial_value=self.lod, disabled=self.family != "mhr"
+                "LOD",
+                min=0,
+                max=_MHR_LODS - 1,
+                step=1,
+                initial_value=self.lod,
+                disabled=self.family != "mhr",
             )
         sidebar.button(
             "Model",
             "Load",
             on_click=locked(
                 lambda _=None: self.load_model(
-                    self.family_input.value, gender=self.gender_input.value, lod=int(self.lod_input.value)
+                    self.family_input.value,
+                    gender=self.gender_input.value,
+                    lod=int(self.lod_input.value),
                 )
             ),
         )
@@ -150,7 +197,12 @@ class HumanStudio:
         self._show_selection()
 
     def _build_body_sections(self) -> None:
-        sidebar, gui, layers, locked = self.sidebar, self.sidebar.gui, self.layers, self._locked
+        sidebar, gui, layers, locked = (
+            self.sidebar,
+            self.sidebar.gui,
+            self.layers,
+            self._locked,
+        )
         sidebar.dropdown(
             "Display", "Colour", options=("skin", "segmentation", "parts"), value=layers.mode,
             on_change=locked(layers.set_mode),
@@ -181,26 +233,52 @@ class HumanStudio:
                 )  # fmt: skip
                 for k in range(min(width, 10))
             ]
-            sidebar.button("Body", f"Reset {group}", on_click=locked(lambda _=None, g=group: self._reset_shape(g)))
-            sidebar.button("Body", f"Random {group}", on_click=locked(lambda _=None, g=group: self._random_shape(g)))
+            sidebar.button(
+                "Body",
+                f"Reset {group}",
+                on_click=locked(lambda _=None, g=group: self._reset_shape(g)),
+            )
+            sidebar.button(
+                "Body",
+                f"Random {group}",
+                on_click=locked(lambda _=None, g=group: self._random_shape(g)),
+            )
         tables = tuple(self.session.body.spec.parts.density_tables)
         with sidebar.section("Body"):
             if tables:
                 self._uniform = f"uniform {self._uniform_density:g} kg/m^3"
                 start = self.density if self.density in tables else self._uniform
                 self.density_input = gui.add_dropdown(
-                    "Density table", options=(self._uniform, *tables), initial_value=start
+                    "Density table",
+                    options=(self._uniform, *tables),
+                    initial_value=start,
                 )
             else:
-                self.density_input = gui.add_number("Density (kg/m^3)", initial_value=self._uniform_density)
-        sidebar.button("Body", "Apply density", on_click=locked(lambda _=None: self._reload(self._chosen_density())))
+                self.density_input = gui.add_number(
+                    "Density (kg/m^3)", initial_value=self._uniform_density
+                )
+        sidebar.button(
+            "Body",
+            "Apply density",
+            on_click=locked(lambda _=None: self._reload(self._chosen_density())),
+        )
         with sidebar.section("Body"):
             self.mass_text = gui.add_markdown("")
         with sidebar.section("Pose"):
             self.pose_name = gui.add_text("Pose name", initial_value="pose")
-            self.saved_poses = gui.add_dropdown("Saved poses", options=self._pose_options())
-        sidebar.button("Pose", "Save pose", on_click=locked(lambda _=None: self.save_pose(self.pose_name.value)))
-        sidebar.button("Pose", "Load pose", on_click=locked(lambda _=None: self.load_pose(self.saved_poses.value)))
+            self.saved_poses = gui.add_dropdown(
+                "Saved poses", options=self._pose_options()
+            )
+        sidebar.button(
+            "Pose",
+            "Save pose",
+            on_click=locked(lambda _=None: self.save_pose(self.pose_name.value)),
+        )
+        sidebar.button(
+            "Pose",
+            "Load pose",
+            on_click=locked(lambda _=None: self.load_pose(self.saved_poses.value)),
+        )
         self.segment.build(sidebar)
         self.frames.build(sidebar)
         self._update_mass()
@@ -241,7 +319,9 @@ class HumanStudio:
         for section in _BODY_SECTIONS:
             self.sidebar.remove(section)
         self._build_body_sections()
-        self._set_status(f"{self._key()} loaded in {time.perf_counter() - started:.1f}s")
+        self._set_status(
+            f"{self._key()} loaded in {time.perf_counter() - started:.1f}s"
+        )
 
     def _set_status(self, message: str) -> None:
         """Show ``message`` on the status line."""
@@ -254,7 +334,9 @@ class HumanStudio:
         model = f"{self.family} {self.gender if self.family != 'mhr' else f'lod {self.lod}'}"
         joint = self.gizmo.joint
         joint_name = "—" if joint is None else self.session.body.spec.joint_names[joint]
-        frame = self.frames.active if self.frames.active in self.session.frame_set else "—"
+        frame = (
+            self.frames.active if self.frames.active in self.session.frame_set else "—"
+        )
         self.selection_text.content = f"{model} · joint: {joint_name} · frame: {frame}"
 
     def _deselect_frame(self) -> None:
@@ -301,15 +383,24 @@ class HumanStudio:
         names = list(self.session.frame_set)
         if not names:
             return None
-        points = self.session.vertices.detach().cpu().numpy()[[self.session.frame_set[name].vertex for name in names]]
-        index = nearest_on_ray(points, origin, direction=direction, radius=self.layers.radius)
+        points = (
+            self.session.vertices.detach()
+            .cpu()
+            .numpy()[[self.session.frame_set[name].vertex for name in names]]
+        )
+        index = nearest_on_ray(
+            points, origin, direction=direction, radius=self.layers.radius
+        )
         return None if index is None else names[index]
 
     def _on_click(self, event: SceneClickEvent) -> None:
         """Dispatch a scene click (``event.ray_origin``, ``event.ray_direction``) to the active mode."""
         if event.ray_origin is None or event.ray_direction is None:
             return
-        origin, direction = np.asarray(event.ray_origin, float), np.asarray(event.ray_direction, float)
+        origin, direction = (
+            np.asarray(event.ray_origin, float),
+            np.asarray(event.ray_direction, float),
+        )
         if self.mode == "pose":
             joint = self._pick_joint(origin, direction)
             if joint is not None:
@@ -359,8 +450,12 @@ class HumanStudio:
     def _apply_shape(self, group: str) -> None:
         """Push the ``group`` sliders into the session (re-bakes the identity)."""
         width = self.session.body.spec.identity_groups[group]
-        values = [float(slider.value) for slider in self.shape_sliders[group]] + [0.0] * width
-        self.session.set_shape(**{group: self.session.shape_tensor(group, values[:width])})
+        values = [float(slider.value) for slider in self.shape_sliders[group]] + [
+            0.0
+        ] * width
+        self.session.set_shape(
+            **{group: self.session.shape_tensor(group, values[:width])}
+        )
 
     def _set_sliders(self, group: str, values: list[float]) -> None:
         """Show ``values`` on the ``group`` sliders without running their callbacks, then apply them once."""
@@ -374,7 +469,13 @@ class HumanStudio:
 
     def _random_shape(self, group: str) -> None:
         """Draw the ``group`` sliders from ``N(0, 1)``."""
-        self._set_sliders(group, [round(float(self.generator.normal()), 2) for _ in self.shape_sliders[group]])
+        self._set_sliders(
+            group,
+            [
+                round(float(self.generator.normal()), 2)
+                for _ in self.shape_sliders[group]
+            ],
+        )
 
     def _chosen_density(self) -> float | str:
         """The density control's value: kg/m^3, or a table name for SMPL / SMPL-H."""
@@ -384,13 +485,20 @@ class HumanStudio:
         return self._uniform_density if value == self._uniform else value
 
     def _pose_options(self) -> tuple[str, ...]:
-        return tuple(persistence.list_saved(self.paths.pose_dir(self.session.model_key))) or ("(none)",)
+        return tuple(
+            persistence.list_saved(self.paths.pose_dir(self.session.model_key))
+        ) or ("(none)",)
 
     def save_pose(self, name: str) -> Path:
         """Save ``q`` to ``<data>/poses/<model_key>/<name>.json``; ``name`` is one file name."""
         path = persistence.saved_path(self.paths.pose_dir(self.session.model_key), name)
         model = self.session.identity.model
-        persistence.write_pose(path, persistence.Pose(joint_names=model.joint_names, q=tuple(self.session.q.tolist())))
+        persistence.write_pose(
+            path,
+            persistence.Pose(
+                joint_names=model.joint_names, q=tuple(self.session.q.tolist())
+            ),
+        )
         self.saved_poses.options = self._pose_options()
         self.saved_poses.value = name
         self._set_status(f"saved pose {path}")
@@ -420,7 +528,11 @@ class HumanStudio:
         frames."""
         self.density = density
         session = self.session
-        q, frames, shape = session.q.clone(), dict(session.frame_set), dict(session.shape)
+        q, frames, shape = (
+            session.q.clone(),
+            dict(session.frame_set),
+            dict(session.shape),
+        )
         names, part_ids = session.part_names, session.part_ids
         session.load_body(self._load_body(), self._key(), frames)
         session.set_shape(**shape)
@@ -438,7 +550,9 @@ class HumanStudio:
 
     def _update_mass(self) -> None:
         mass = self.session.total_mass
-        self.mass_text.content = "mass: n/a" if mass is None else f"mass: {float(mass):.2f} kg"
+        self.mass_text.content = (
+            "mass: n/a" if mass is None else f"mass: {float(mass):.2f} kg"
+        )
 
     def run(self) -> None:
         """Print the address to open and serve the page until interrupted."""

@@ -21,7 +21,9 @@ pytest_plugins = ["better_robot.testing.no_skips"]
 
 
 @pytest.hookimpl(trylast=True)  # after ``-m`` deselection, so only selected tests count
-def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
+def pytest_collection_modifyitems(
+    config: pytest.Config, items: list[pytest.Item]
+) -> None:
     if not any(item.get_closest_marker("licensed") for item in items):
         return
     try:

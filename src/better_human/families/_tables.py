@@ -156,7 +156,9 @@ SMPLH = FamilyTable(
     file_pattern="smplh/{gender_lower}/model.npz",
     folder="smplh",
     num_vertices=6890,
-    density_categories=SMPL_JOINT_NAMES[:22] + ("left_hand",) * 15 + ("right_hand",) * 15,
+    density_categories=SMPL_JOINT_NAMES[:22]
+    + ("left_hand",) * 15
+    + ("right_hand",) * 15,
     keypoint_names=KEYPOINT_NAMES,
     keypoint_vertex_ids=SMPL.keypoint_vertex_ids,
     left_hand_joints=tuple(range(22, 37)),
@@ -165,11 +167,16 @@ SMPLH = FamilyTable(
 
 SMPLX = FamilyTable(
     name="smplx",
-    joint_names=SMPL_JOINT_NAMES[:22] + ("jaw", "left_eye_smplhf", "right_eye_smplhf") + SMPLH.joint_names[22:],
+    joint_names=SMPL_JOINT_NAMES[:22]
+    + ("jaw", "left_eye_smplhf", "right_eye_smplhf")
+    + SMPLH.joint_names[22:],
     file_pattern="SMPLX_{gender}.npz",
     folder="smplx",
     num_vertices=10475,
-    density_categories=SMPL_JOINT_NAMES[:22] + ("head",) * 3 + ("left_hand",) * 15 + ("right_hand",) * 15,
+    density_categories=SMPL_JOINT_NAMES[:22]
+    + ("head",) * 3
+    + ("left_hand",) * 15
+    + ("right_hand",) * 15,
     keypoint_names=KEYPOINT_NAMES,
     keypoint_vertex_ids=(
         9120,
@@ -232,7 +239,22 @@ FLAME = FamilyTable(
     file_pattern="{gender}_model.npz",
     folder="flame",
     num_vertices=5023,
-    density_categories=("head", "neck", "head", "head", "head"),  # FLAME's root part "global" is the head
+    density_categories=(
+        "head",
+        "neck",
+        "head",
+        "head",
+        "head",
+    ),  # FLAME's root part "global" is the head
 )
 
-__all__ = ["FLAME", "KEYPOINT_NAMES", "MANO", "SMPL", "SMPLH", "SMPLX", "SMPL_JOINT_NAMES", "FamilyTable"]
+__all__ = [
+    "FLAME",
+    "KEYPOINT_NAMES",
+    "MANO",
+    "SMPL",
+    "SMPLH",
+    "SMPLX",
+    "SMPL_JOINT_NAMES",
+    "FamilyTable",
+]

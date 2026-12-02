@@ -38,30 +38,50 @@ class RegressedRig(Rig):
             f"device={self.joint_regressor.device})"
         )
 
-    def build_model(self, spec: FamilySpec, *, frames: Sequence[tuple[str, str, torch.Tensor]]) -> Model:
+    def build_model(
+        self, spec: FamilySpec, *, frames: Sequence[tuple[str, str, torch.Tensor]]
+    ) -> Model:
         builder = ModelBuilder(spec.name, gravity=gravity(spec.up_axis))
         for name in spec.joint_names:
             builder.add_body(name)
-        builder.add_joint(spec.joint_names[0], kind=JointFreeFlyer(), parent="world", child=spec.joint_names[0])
+        builder.add_joint(
+            spec.joint_names[0],
+            kind=JointFreeFlyer(),
+            parent="world",
+            child=spec.joint_names[0],
+        )
         for joint, parent in enumerate(spec.parents[1:], start=1):
             name = spec.joint_names[joint]
-            builder.add_joint(name, kind=JointSpherical(), parent=spec.joint_names[parent], child=name)
+            builder.add_joint(
+                name, kind=JointSpherical(), parent=spec.joint_names[parent], child=name
+            )
         for name, parent, placement in frames:
             builder.add_frame(name, parent=parent, placement=placement.detach().cpu())
         return build_model(builder.finalize(), dtype=spec.dtype, device=spec.device)
 
     def bake(
-        self, spec: FamilySpec, model: Model, *, shaped_vertices: torch.Tensor, identity: Mapping[str, torch.Tensor]
+        self,
+        spec: FamilySpec,
+        model: Model,
+        *,
+        shaped_vertices: torch.Tensor,
+        identity: Mapping[str, torch.Tensor],
     ) -> RigBake:
         joints = torch.einsum("jv,...vc->...jc", self.joint_regressor, shaped_vertices)
         root_offset = joints[..., 0, :]
         rest_joints = joints - root_offset[..., None, :]
-        eye = torch.eye(3, dtype=rest_joints.dtype, device=rest_joints.device).expand(*rest_joints.shape[:-1], 3, 3)
+        eye = torch.eye(3, dtype=rest_joints.dtype, device=rest_joints.device).expand(
+            *rest_joints.shape[:-1], 3, 3
+        )
         return RigBake(
-            joint_placements=self.placements_from_rest(spec, model, rest_joint_translations=rest_joints),
+            joint_placements=self.placements_from_rest(
+                spec, model, rest_joint_translations=rest_joints
+            ),
             rest_vertices=shaped_vertices - root_offset[..., None, :],
             rest_joint_translations=rest_joints,
-            inverse_bind_affines=torch.cat((eye, -rest_joints[..., None]), dim=-1),  # identity-oriented at the joint
+            inverse_bind_affines=torch.cat(
+                (eye, -rest_joints[..., None]), dim=-1
+            ),  # identity-oriented at the joint
             root_offset=root_offset,
         )
 
@@ -69,27 +89,49 @@ class RegressedRig(Rig):
         return torch.arange(1, spec.num_joints + 1, device=spec.device)
 
     def corrective_features(
-        self, spec: FamilySpec, model: Model, *, q: torch.Tensor, identity: Mapping[str, torch.Tensor]
+        self,
+        spec: FamilySpec,
+        model: Model,
+        *,
+        q: torch.Tensor,
+        identity: Mapping[str, torch.Tensor],
     ) -> torch.Tensor:
         quaternions = q[..., 7:].unflatten(-1, (spec.num_joints - 1, 4))
         return _pose_feature_rotmat_minus_identity(quaternions)
 
     def stream_joint_basis(self, spec: FamilySpec, name: str) -> torch.Tensor:
-        return torch.einsum("jv,vcn->jcn", self.joint_regressor, spec.stream_bases[name])
+        return torch.einsum(
+            "jv,vcn->jcn", self.joint_regressor, spec.stream_bases[name]
+        )
 
     def placements_from_rest(
         self, spec: FamilySpec, model: Model, *, rest_joint_translations: torch.Tensor
     ) -> torch.Tensor:
         rest = rest_joint_translations
-        offsets = torch.cat((torch.zeros_like(rest[..., :1, :]), rest[..., 1:, :] - rest[..., self.parents, :]), dim=-2)
+        offsets = torch.cat(
+            (
+                torch.zeros_like(rest[..., :1, :]),
+                rest[..., 1:, :] - rest[..., self.parents, :],
+            ),
+            dim=-2,
+        )
         placements = torch.cat((torch.zeros_like(offsets[..., :1, :]), offsets), dim=-2)
         leading = placements.shape[:-1]
         # The identity quaternion comes from constructors: a Python 1.0 written into a CUDA tensor is read on the host.
-        return torch.cat((placements, placements.new_zeros((*leading, 3)), placements.new_ones((*leading, 1))), dim=-1)
+        return torch.cat(
+            (
+                placements,
+                placements.new_zeros((*leading, 3)),
+                placements.new_ones((*leading, 1)),
+            ),
+            dim=-1,
+        )
 
     def without_joints(self, spec: FamilySpec, dropped: Sequence[int]) -> FamilySpec:
         if not isinstance(spec.corrective, LinearCorrective):
-            raise ArgumentError("drop_joints needs a linear (R - I) corrective, as the SMPL family loaders build")
+            raise ArgumentError(
+                "drop_joints needs a linear (R - I) corrective, as the SMPL family loaders build"
+            )
         data = _JointData(
             spec.joint_names,
             spec.parents,
@@ -110,7 +152,8 @@ class RegressedRig(Rig):
             skin_indices=reduced.skin_indices,
             corrective=LinearCorrective(reduced.posedirs),
             rig=RegressedRig(
-                reduced.joint_regressor, torch.tensor(reduced.parents[1:], dtype=torch.long, device=spec.device)
+                reduced.joint_regressor,
+                torch.tensor(reduced.parents[1:], dtype=torch.long, device=spec.device),
             ),
             parts=reduced.parts,
         )
@@ -146,14 +189,22 @@ def drop_joints(spec: FamilySpec, names: Sequence[str]) -> FamilySpec:
     for an unknown name.
     """
     if isinstance(names, str):
-        raise ArgumentError(f"drop_joints takes a list of joint names, got the string {names!r}; pass [{names!r}]")
+        raise ArgumentError(
+            f"drop_joints takes a list of joint names, got the string {names!r}; pass [{names!r}]"
+        )
     repeated = sorted(name for name, count in Counter(names).items() if count > 1)
     if repeated:
-        raise ArgumentError(f"drop_joints names {repeated} more than once; name each joint once")
+        raise ArgumentError(
+            f"drop_joints names {repeated} more than once; name each joint once"
+        )
     reduced = spec.rig.without_joints(spec, [spec.joint_id(name) for name in names])
     if reduced is None:
-        raise ArgumentError(f"drop_joints: {type(spec.rig).__name__} cannot drop joints; the SMPL family's rig can")
-    reduced.classic.field_shapes(reduced)  # raises here, at the drop, for joints the classic fields cannot lose
+        raise ArgumentError(
+            f"drop_joints: {type(spec.rig).__name__} cannot drop joints; the SMPL family's rig can"
+        )
+    reduced.classic.field_shapes(
+        reduced
+    )  # raises here, at the drop, for joints the classic fields cannot lose
     return reduced
 
 
@@ -172,7 +223,9 @@ def _reduce_joints(data: _JointData, dropped: Sequence[int]) -> _JointData:
         raise ArgumentError("The root joint cannot be dropped")
     invalid = sorted(joint for joint in dropped if not 0 <= joint < num_joints)
     if invalid:  # Rig.without_joints is public and takes indices
-        raise ArgumentError(f"Dropped joint indices are out of range [0, {num_joints}): {invalid}")
+        raise ArgumentError(
+            f"Dropped joint indices are out of range [0, {num_joints}): {invalid}"
+        )
     for child, parent in enumerate(data.parents):
         if parent in dropped and child not in dropped:
             raise ArgumentError(
@@ -186,7 +239,9 @@ def _reduce_joints(data: _JointData, dropped: Sequence[int]) -> _JointData:
     for joint in dropped:  # every dropped joint maps to its nearest surviving ancestor
         while ancestor[joint] in dropped:
             ancestor[joint] = data.parents[ancestor[joint]]
-    target = torch.tensor([old_to_new[joint] for joint in ancestor], device=device)  # (J,) surviving joint of each
+    target = torch.tensor(
+        [old_to_new[joint] for joint in ancestor], device=device
+    )  # (J,) surviving joint of each
     survivor_ids = torch.tensor(survivors, device=device)
     dense = data.skin_weights.new_zeros((data.skin_weights.shape[0], len(survivors)))
     dense = dense.scatter_add_(1, target[data.skin_indices], data.skin_weights)
@@ -198,17 +253,23 @@ def _reduce_joints(data: _JointData, dropped: Sequence[int]) -> _JointData:
     if data.parts.closed_faces is not None:
         joined = _closed_part_survivors(data, dropped)
         closed_faces = {
-            new: _merged_closed_faces(data, [j for j in range(num_joints) if joined[j] == old], old_to_new)
+            new: _merged_closed_faces(
+                data, [j for j in range(num_joints) if joined[j] == old], old_to_new
+            )
             for new, old in enumerate(survivors)
         }
     return _JointData(
         tuple(data.joint_names[old] for old in survivors),
         tuple(-1 if old == 0 else old_to_new[data.parents[old]] for old in survivors),
-        data.file_joint_ids[survivor_ids],  # an earlier drop already renumbered joints: keep file numbering
+        data.file_joint_ids[
+            survivor_ids
+        ],  # an earlier drop already renumbered joints: keep file numbering
         data.joint_regressor[survivor_ids],
         weights,
         indices,
-        data.posedirs.unflatten(0, (-1, 9))[survivor_ids[1:] - 1].flatten(0, 1),  # rows of joint j: 9(j-1) to 9j
+        data.posedirs.unflatten(0, (-1, 9))[survivor_ids[1:] - 1].flatten(
+            0, 1
+        ),  # rows of joint j: 9(j-1) to 9j
         Parts(
             target[data.parts.ids],
             tuple(range(len(survivors))),
@@ -239,7 +300,9 @@ def _closed_part_survivors(data: _JointData, dropped: set[int]) -> list[int]:
     return joined
 
 
-def _merged_closed_faces(data: _JointData, members: Sequence[int], old_to_new: Mapping[int, int]) -> torch.Tensor:
+def _merged_closed_faces(
+    data: _JointData, members: Sequence[int], old_to_new: Mapping[int, int]
+) -> torch.Tensor:
     """The authored closed faces of the parts ``members`` merged into one part, its cap joints renumbered.
 
     A cap two merged parts share appears once in each (as the same three indices) and closes neither part any more,
@@ -248,9 +311,13 @@ def _merged_closed_faces(data: _JointData, members: Sequence[int], old_to_new: M
     """
     num_vertices = data.skin_weights.shape[0]
     faces = torch.cat([data.parts.closed_faces[member] for member in members])
-    _, inverse, counts = torch.unique(faces.sort(dim=1).values, dim=0, return_inverse=True, return_counts=True)
+    _, inverse, counts = torch.unique(
+        faces.sort(dim=1).values, dim=0, return_inverse=True, return_counts=True
+    )
     faces = faces[counts[inverse] == 1]
-    renumbered = torch.full((len(data.joint_names),), -1, dtype=faces.dtype, device=faces.device)
+    renumbered = torch.full(
+        (len(data.joint_names),), -1, dtype=faces.dtype, device=faces.device
+    )
     for old, new in old_to_new.items():
         renumbered[old] = new
     caps = faces >= num_vertices
@@ -262,7 +329,9 @@ def _merged_closed_faces(data: _JointData, members: Sequence[int], old_to_new: M
     return torch.where(caps, num_vertices + joints, faces)
 
 
-def _pose_feature_rotmat_minus_identity(joint_quaternions: torch.Tensor) -> torch.Tensor:
+def _pose_feature_rotmat_minus_identity(
+    joint_quaternions: torch.Tensor,
+) -> torch.Tensor:
     """Return flattened non-root ``(R - I)`` pose features.
 
     ``joint_quaternions`` contains only non-root joints and has shape
@@ -270,7 +339,9 @@ def _pose_feature_rotmat_minus_identity(joint_quaternions: torch.Tensor) -> torc
     ``(..., (J - 1) * 9)``.
     """
     rotation_matrices = so3.to_matrix(so3.normalize(joint_quaternions))
-    identity = torch.eye(3, dtype=joint_quaternions.dtype, device=joint_quaternions.device)
+    identity = torch.eye(
+        3, dtype=joint_quaternions.dtype, device=joint_quaternions.device
+    )
     return (rotation_matrices - identity).flatten(start_dim=-3)
 
 

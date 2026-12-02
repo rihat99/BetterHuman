@@ -51,6 +51,10 @@ def test_the_tree_has_the_standard_layout() -> None:
     package's or a suite's; no tracked symlink, no file over 1 MiB outside ``LARGE_ON_PURPOSE``, no directory without
     a tracked file."""
     problems = repository.layout_problems(
-        REPO, package="better_human", top_level=TOP_LEVEL, suites=SUITES, large_on_purpose=LARGE_ON_PURPOSE
+        REPO,
+        package="better_human",
+        top_level=TOP_LEVEL,
+        suites=SUITES,
+        large_on_purpose=LARGE_ON_PURPOSE,
     )
     assert not problems, "\n".join(problems)

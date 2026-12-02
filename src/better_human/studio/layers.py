@@ -50,17 +50,24 @@ _IDENTITY = np.array([0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0], np.float32)
 
 def part_colors(num_parts: int) -> np.ndarray:
     """Return ``(P, 3)`` well-spread RGB colours in ``[0, 1]``."""
-    return np.array([colorsys.hsv_to_rgb((0.61803 * p) % 1.0, 0.55, 0.9) for p in range(num_parts)], np.float32)
+    return np.array(
+        [colorsys.hsv_to_rgb((0.61803 * p) % 1.0, 0.55, 0.9) for p in range(num_parts)],
+        np.float32,
+    )
 
 
 def frame_poses(session: StudioSession) -> np.ndarray:
     """Authored frames as ``(1, F, 7)`` poses, as the model's contact frames (``session.frame_set`` order)."""
-    return session.frame_poses.detach().cpu().numpy().astype(np.float32).reshape(1, -1, 7)
+    return (
+        session.frame_poses.detach().cpu().numpy().astype(np.float32).reshape(1, -1, 7)
+    )
 
 
 def vertex_colors(session: StudioSession) -> np.ndarray:
     """``(V, 3)``: each vertex in its part's colour, grey when it has none."""
-    colors = np.concatenate([part_colors(len(session.part_names)), np.float32([_UNASSIGNED])])
+    colors = np.concatenate(
+        [part_colors(len(session.part_names)), np.float32([_UNASSIGNED])]
+    )
     ids = session.part_ids.cpu().numpy()
     return colors[np.where((ids >= 0) & (ids < len(session.part_names)), ids, -1)]
 
@@ -89,11 +96,20 @@ def part_meshes(
             part_faces = faces_np[face_parts == part]
             if len(part_faces):
                 used, local_faces = np.unique(part_faces, return_inverse=True)
-                open_meshes.append((part, used, rest_np[used], local_faces.reshape(-1, 3)))
+                open_meshes.append(
+                    (part, used, rest_np[used], local_faces.reshape(-1, 3))
+                )
         return open_meshes, False
     return [
-        (kept[p], used.cpu().numpy(), vertices.detach().cpu().numpy(), part_faces.cpu().numpy())
-        for p, (used, (vertices, part_faces)) in enumerate(zip(topology.vertex_ids, meshes, strict=True))
+        (
+            kept[p],
+            used.cpu().numpy(),
+            vertices.detach().cpu().numpy(),
+            part_faces.cpu().numpy(),
+        )
+        for p, (used, (vertices, part_faces)) in enumerate(
+            zip(topology.vertex_ids, meshes, strict=True)
+        )
     ], True
 
 
@@ -110,7 +126,9 @@ class StudioLayers:
     ``ground=False``.
     """
 
-    def __init__(self, viewer: Any, session: StudioSession, *, theme: Theme = HUMAN_THEME) -> None:
+    def __init__(
+        self, viewer: Any, session: StudioSession, *, theme: Theme = HUMAN_THEME
+    ) -> None:
         self.viewer = viewer
         self.session = session
         self.theme = theme
@@ -121,7 +139,10 @@ class StudioLayers:
         self.closed = False  # whether the parts mode draws closed meshes (part_meshes)
         self.highlight: int | None = None
         self.edit_vertices = np.zeros(0, dtype=np.int64)
-        self._parts: tuple[list[int], np.ndarray] = ([], np.zeros((0, 3), np.float32))  # (joint, local centre) per part
+        self._parts: tuple[list[int], np.ndarray] = (
+            [],
+            np.zeros((0, 3), np.float32),
+        )  # (joint, local centre) per part
         self.layers: dict[str, Layer] = self._layers()
         for name, layer in self.layers.items():
             viewer.add(layer, tags=TAGS[name])
@@ -144,10 +165,18 @@ class StudioLayers:
             "joints": joints,
             "bones": bones,
             "selected": SpheresLayer(
-                "selected", self._selected_center(), radii=self._selected_radius(), colors=_HIGHLIGHT, opacity=1.0
+                "selected",
+                self._selected_center(),
+                radii=self._selected_radius(),
+                colors=_HIGHLIGHT,
+                opacity=1.0,
             ),
-            "frames": FramesLayer("frames", frame_poses(self.session), axes_length=0.04),
-            "edit": PointsLayer("edit", [self._edit_points()], colors=(1.0, 0.3, 0.2), point_size=0.012),
+            "frames": FramesLayer(
+                "frames", frame_poses(self.session), axes_length=0.04
+            ),
+            "edit": PointsLayer(
+                "edit", [self._edit_points()], colors=(1.0, 0.3, 0.2), point_size=0.012
+            ),
             "ground": GroundLayer(height=self._floor()),
         }
 
@@ -166,7 +195,10 @@ class StudioLayers:
         specs, joints, centres = [], [], []
         for part, used, vertices, faces in meshes:
             joint = int(np.bincount(vertex_joints[used]).argmax())
-            local = se3.act(se3.inverse(rest_poses[joint]), torch.from_numpy(vertices).to(rest_poses)).numpy()
+            local = se3.act(
+                se3.inverse(rest_poses[joint]),
+                torch.from_numpy(vertices).to(rest_poses),
+            ).numpy()
             specs.append(
                 MeshSpec(
                     local.astype(np.float32), faces.astype(np.uint32), body=len(specs), origin=_IDENTITY,
@@ -176,14 +208,18 @@ class StudioLayers:
             joints.append(joint)
             centres.append(local.mean(axis=0))
         self._parts = joints, np.asarray(centres, np.float32).reshape(-1, 3)
-        return RigidMeshLayer("mesh", specs, body_poses=self._part_poses(), opacity=self.opacity)
+        return RigidMeshLayer(
+            "mesh", specs, body_poses=self._part_poses(), opacity=self.opacity
+        )
 
     def _part_poses(self) -> np.ndarray:
         """``(1, P, 7)``: each part's joint pose, moved ``explode`` times its centre's offset from the joints'."""
         joints, centres = self._parts
         poses = self.session.joint_poses.detach().cpu()
         world = poses[joints].clone()
-        offsets = se3.act(world, torch.from_numpy(centres).to(world)) - poses[:, :3].mean(dim=0)
+        offsets = se3.act(world, torch.from_numpy(centres).to(world)) - poses[
+            :, :3
+        ].mean(dim=0)
         world[:, :3] += self.explode * offsets
         return world.numpy().astype(np.float32)[None]
 
@@ -194,10 +230,14 @@ class StudioLayers:
 
     def _selected_center(self) -> np.ndarray:
         joint = 0 if self.highlight is None else self.highlight
-        return self.session.joint_poses[joint, :3].detach().cpu().numpy().reshape(1, 1, 3)
+        return (
+            self.session.joint_poses[joint, :3].detach().cpu().numpy().reshape(1, 1, 3)
+        )
 
     def _selected_radius(self) -> np.ndarray:
-        return np.float32([0.0 if self.highlight is None else _HIGHLIGHT_SCALE * self.radius])  # 0 hides it
+        return np.float32(
+            [0.0 if self.highlight is None else _HIGHLIGHT_SCALE * self.radius]
+        )  # 0 hides it
 
     def _edit_points(self) -> np.ndarray:
         return self.session.vertices.detach().cpu().numpy()[self.edit_vertices]
@@ -210,7 +250,9 @@ class StudioLayers:
     def set_mode(self, mode: MeshMode) -> None:
         """Draw the body in colour ``mode`` (``skin``, ``segmentation``, ``parts``)."""
         if mode not in ("skin", "segmentation", "parts"):
-            raise ArgumentError(f"mode must be 'skin', 'segmentation' or 'parts', got {mode!r}")
+            raise ArgumentError(
+                f"mode must be 'skin', 'segmentation' or 'parts', got {mode!r}"
+            )
         self.mode = mode
         self._replace("mesh", self._mesh())
 
@@ -243,7 +285,12 @@ class StudioLayers:
     def set_edit_vertices(self, vertex_ids: np.ndarray) -> None:
         """Mark vertices ``(N,)`` in the edit overlay (empty hides it)."""
         self.edit_vertices = np.asarray(vertex_ids, dtype=np.int64)
-        self._replace("edit", PointsLayer("edit", [self._edit_points()], colors=(1.0, 0.3, 0.2), point_size=0.012))
+        self._replace(
+            "edit",
+            PointsLayer(
+                "edit", [self._edit_points()], colors=(1.0, 0.3, 0.2), point_size=0.012
+            ),
+        )
 
     def refresh_frames(self) -> None:
         """Redraw the authored frames from ``session.frame_set``; a changed count replaces the layer."""

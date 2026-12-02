@@ -44,7 +44,9 @@ class ModelSchema:
     format: str | None = None
 
 
-def _base_fields(*, shapedirs_dtype: str, other_float_dtype: str) -> dict[str, FieldSpec]:
+def _base_fields(
+    *, shapedirs_dtype: str, other_float_dtype: str
+) -> dict[str, FieldSpec]:
     return {
         "v_template": FieldSpec(("V", 3), other_float_dtype),
         "shapedirs": FieldSpec(("V", 3, "S"), shapedirs_dtype),
@@ -79,11 +81,21 @@ _smplx_fields.update(
 SMPLX_SCHEMA = ModelSchema(name="smplx", fields=_smplx_fields, dimensions={"S": 400})
 
 _smplh_fields = _base_fields(shapedirs_dtype="floating", other_float_dtype="floating")
-_smplh_fields.update({"kintree_table": FieldSpec((2, "J"), "integer"), "f": FieldSpec(("F", 3), "integer")})
+_smplh_fields.update(
+    {
+        "kintree_table": FieldSpec((2, "J"), "integer"),
+        "f": FieldSpec(("F", 3), "integer"),
+    }
+)
 SMPLH_SCHEMA = ModelSchema(name="smplh", fields=_smplh_fields)
 
 _mano_fields = dict(_smplh_fields)
-_mano_fields.update({"hands_components": FieldSpec((45, 45), "floating"), "hands_mean": FieldSpec((45,), "floating")})
+_mano_fields.update(
+    {
+        "hands_components": FieldSpec((45, 45), "floating"),
+        "hands_mean": FieldSpec((45,), "floating"),
+    }
+)
 MANO_SCHEMA = ModelSchema(name="mano", fields=_mano_fields)
 
 FLAME_SCHEMA = ModelSchema(name="flame", fields=_smplh_fields, dimensions={"S": 400})
@@ -135,7 +147,9 @@ MHR_SCHEMA = ModelSchema(
 )
 
 
-SOMA_CORRECTIVE_FIELDS = frozenset({"corrective_first_layer", "corrective_output_indices", "corrective_output_values"})
+SOMA_CORRECTIVE_FIELDS = frozenset(
+    {"corrective_first_layer", "corrective_output_indices", "corrective_output_values"}
+)
 
 SOMA_SCHEMA = ModelSchema(
     name="soma",
@@ -218,7 +232,11 @@ def validate(
     for name, spec in schema.fields.items():
         if name not in data:
             raise _validation_error(
-                source, name, f"a required field with shape {_format_shape(spec.shape)}", "missing", schema
+                source,
+                name,
+                f"a required field with shape {_format_shape(spec.shape)}",
+                "missing",
+                schema,
             )
         array = np.asarray(data[name])
         if array.ndim != len(spec.shape):
@@ -244,11 +262,20 @@ def _bind_axes(
     schema: ModelSchema,
 ) -> None:
     for actual, expected in zip(actual_shape, expected_shape, strict=True):
-        if not isinstance(expected, str) or expected in (POSE_FEATURES, VERTEX_COORDINATES):
+        if not isinstance(expected, str) or expected in (
+            POSE_FEATURES,
+            VERTEX_COORDINATES,
+        ):
             continue
         previous = bindings.setdefault(expected, actual)
         if previous != actual:
-            raise _validation_error(source, field_name, f"dimension {expected} = {previous}", str(actual), schema)
+            raise _validation_error(
+                source,
+                field_name,
+                f"dimension {expected} = {previous}",
+                str(actual),
+                schema,
+            )
 
 
 def _validate_array(
@@ -262,11 +289,19 @@ def _validate_array(
     expected_shape = tuple(_resolve_axis(axis, bindings) for axis in spec.shape)
     if array.shape != expected_shape:
         raise _validation_error(
-            source, field_name, f"shape {_format_shape(spec.shape)}", f"shape {array.shape}", schema
+            source,
+            field_name,
+            f"shape {_format_shape(spec.shape)}",
+            f"shape {array.shape}",
+            schema,
         )
     if not _dtype_matches(array.dtype, spec.dtype):
         raise _validation_error(
-            source, field_name, f"dtype {_format_dtype(spec.dtype)}", f"dtype {array.dtype}", schema
+            source,
+            field_name,
+            f"dtype {_format_dtype(spec.dtype)}",
+            f"dtype {array.dtype}",
+            schema,
         )
 
 

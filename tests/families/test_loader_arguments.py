@@ -35,23 +35,40 @@ FLAGS = [
 ]
 
 
-@pytest.mark.parametrize(("family", "flag"), FLAGS, ids=[f"{family}-{flag}" for family, flag in FLAGS])
+@pytest.mark.parametrize(
+    ("family", "flag"), FLAGS, ids=[f"{family}-{flag}" for family, flag in FLAGS]
+)
 @pytest.mark.parametrize("value", ["no", 0, None], ids=["str", "int", "none"])
-def test_a_flag_that_is_not_a_bool_raises_naming_it(family: str, flag: str, value: object, tmp_path: Path) -> None:
-    with pytest.raises(ArgumentError, match=rf"^{flag} must be bool \(True or False\), got {value!r}$"):
+def test_a_flag_that_is_not_a_bool_raises_naming_it(
+    family: str, flag: str, value: object, tmp_path: Path
+) -> None:
+    with pytest.raises(
+        ArgumentError, match=rf"^{flag} must be bool \(True or False\), got {value!r}$"
+    ):
         getattr(bh.families, family)(tmp_path / "missing.npz", **{flag: value})
 
 
 @pytest.mark.parametrize("family", LOADERS)
-def test_a_dtype_that_is_not_float32_or_float64_raises_in_the_loader(family: str, tmp_path: Path) -> None:
+def test_a_dtype_that_is_not_float32_or_float64_raises_in_the_loader(
+    family: str, tmp_path: Path
+) -> None:
     for dtype in (torch.float16, torch.int64):
-        with pytest.raises(DtypeMismatchError, match=rf"dtype={dtype} is not float32 or float64"):
+        with pytest.raises(
+            DtypeMismatchError, match=rf"dtype={dtype} is not float32 or float64"
+        ):
             getattr(bh.families, family)(tmp_path / "missing.npz", dtype=dtype)
-        with pytest.raises(DtypeMismatchError, match=rf"dtype={dtype} is not float32 or float64"):
+        with pytest.raises(
+            DtypeMismatchError, match=rf"dtype={dtype} is not float32 or float64"
+        ):
             bh.load(family, tmp_path / "missing.npz", dtype=dtype)
 
 
 @pytest.mark.parametrize("family", list(GENDERS))
-def test_an_unknown_gender_raises_listing_the_family_genders(family: str, tmp_path: Path) -> None:
-    with pytest.raises(UnknownNameError, match=re.escape(f"unknown gender 'nuetral' (valid names: {GENDERS[family]})")):
+def test_an_unknown_gender_raises_listing_the_family_genders(
+    family: str, tmp_path: Path
+) -> None:
+    with pytest.raises(
+        UnknownNameError,
+        match=re.escape(f"unknown gender 'nuetral' (valid names: {GENDERS[family]})"),
+    ):
         getattr(bh.families, family)(tmp_path / "missing.npz", gender="nuetral")

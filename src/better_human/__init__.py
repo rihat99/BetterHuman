@@ -52,7 +52,12 @@ def load(
     if family not in _LOADERS:
         raise UnknownNameError("family", family, valid=list(_LOADERS))
     spec = _LOADERS[family](path, dtype=dtype, device=device)
-    return HumanModel.from_spec(spec, density=density, contact_frames=contact_frames, stream_joints=stream_joints)
+    return HumanModel.from_spec(
+        spec,
+        density=density,
+        contact_frames=contact_frames,
+        stream_joints=stream_joints,
+    )
 
 
 __all__ = [

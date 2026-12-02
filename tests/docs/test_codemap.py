@@ -13,7 +13,9 @@ from pathlib import Path
 from tests.contract.test_layer_dependencies import ALLOWED, BR_ALLOWED
 
 PAGE = Path(__file__).parents[2] / "docs" / "concepts" / "architecture.md"
-FENCE = re.compile(r"^```text\n# (?P<title>[^\n]+)\n(?P<body>.*?)^```$", re.MULTILINE | re.DOTALL)
+FENCE = re.compile(
+    r"^```text\n# (?P<title>[^\n]+)\n(?P<body>.*?)^```$", re.MULTILINE | re.DOTALL
+)
 
 
 def _maps() -> dict[str, dict[str, set[str]]]:
@@ -21,10 +23,16 @@ def _maps() -> dict[str, dict[str, set[str]]]:
     maps = {}
     for fence in FENCE.finditer(PAGE.read_text()):
         rows = re.findall(r"^(\w+) +-> (.+)$", fence["body"], re.MULTILINE)
-        maps[fence["title"]] = {unit: set() if imports == "nothing" else set(imports.split()) for unit, imports in rows}
+        maps[fence["title"]] = {
+            unit: set() if imports == "nothing" else set(imports.split())
+            for unit, imports in rows
+        }
     return maps
 
 
 def test_the_package_map_is_the_edge_tables() -> None:
     """Every row of both tables is on the page with the same imports, and the page has no other row."""
-    assert _maps() == {"among BetterHuman's units": ALLOWED, "into BetterRobot": BR_ALLOWED}
+    assert _maps() == {
+        "among BetterHuman's units": ALLOWED,
+        "into BetterRobot": BR_ALLOWED,
+    }

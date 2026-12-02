@@ -26,7 +26,14 @@ from tests.support.synthetic import flame_spec
 REPO = Path(__file__).resolve().parents[2]
 SRC = REPO / "src" / "better_human"
 PLAIN_RAISES_RATCHET = REPO / "tests" / "contract" / "ratchets" / "plain_raises.json"
-BUILTIN_RAISES = {"ValueError", "TypeError", "RuntimeError", "KeyError", "IndexError", "AssertionError"}
+BUILTIN_RAISES = {
+    "ValueError",
+    "TypeError",
+    "RuntimeError",
+    "KeyError",
+    "IndexError",
+    "AssertionError",
+}
 _NOT_A_TENSOR = "a value that is not a floating torch.Tensor is a Python TypeError; the tree has no node for it"
 PLAIN_RAISES: dict[str, str] = {
     "src/better_human/core/human_model.py::_density": _NOT_A_TENSOR,
@@ -39,7 +46,11 @@ def _exception_classes() -> list[type]:
     found = []
     for _, name, _ in pkgutil.walk_packages(bh.__path__, "better_human."):
         for value in vars(importlib.import_module(name)).values():
-            if inspect.isclass(value) and value.__module__ == name and issubclass(value, BaseException):
+            if (
+                inspect.isclass(value)
+                and value.__module__ == name
+                and issubclass(value, BaseException)
+            ):
                 found.append(value)
     return found
 
@@ -53,12 +64,26 @@ def _builtin_aliases(tree: ast.AST) -> dict[str, str]:
     aliases: dict[str, str] = {}
     for node in ast.walk(tree):
         if isinstance(node, ast.ImportFrom) and node.module == "builtins":
-            aliases.update({item.asname or item.name: item.name for item in node.names if item.name in BUILTIN_RAISES})
+            aliases.update(
+                {
+                    item.asname or item.name: item.name
+                    for item in node.names
+                    if item.name in BUILTIN_RAISES
+                }
+            )
         elif isinstance(node, ast.Assign | ast.AnnAssign) and node.value is not None:
             builtin = _name(node.value)
             if builtin in BUILTIN_RAISES:
-                targets = node.targets if isinstance(node, ast.Assign) else [node.target]
-                aliases.update({target.id: builtin for target in targets if isinstance(target, ast.Name)})
+                targets = (
+                    node.targets if isinstance(node, ast.Assign) else [node.target]
+                )
+                aliases.update(
+                    {
+                        target.id: builtin
+                        for target in targets
+                        if isinstance(target, ast.Name)
+                    }
+                )
     return aliases
 
 
@@ -92,20 +117,32 @@ def _builtin_raise_sites() -> set[str]:
 
 def test_every_exception_class_derives_from_better_robot_error() -> None:
     classes = _exception_classes()
-    assert classes, "the walk found no exception class (FormatError, AssetNotFoundError)"
-    outside = sorted(cls.__qualname__ for cls in classes if not issubclass(cls, BetterRobotError))
-    assert outside == [], f"derive from better_robot.exceptions.BetterRobotError: {outside}"
+    assert classes, (
+        "the walk found no exception class (FormatError, AssetNotFoundError)"
+    )
+    outside = sorted(
+        cls.__qualname__ for cls in classes if not issubclass(cls, BetterRobotError)
+    )
+    assert outside == [], (
+        f"derive from better_robot.exceptions.BetterRobotError: {outside}"
+    )
 
 
 def test_src_raises_the_error_tree_only() -> None:
     """A builtin raise is allowed only by the permanent list or the ratchet, and every entry still has its raise."""
     sites = _builtin_raise_sites()
     ratchet = json.loads(PLAIN_RAISES_RATCHET.read_text())
-    assert not set(PLAIN_RAISES) & set(ratchet), "an entry is either permanent or ratcheted"
+    assert not set(PLAIN_RAISES) & set(ratchet), (
+        "an entry is either permanent or ratcheted"
+    )
     unexpected = sorted(sites - set(PLAIN_RAISES) - set(ratchet))
-    assert unexpected == [], f"raise better_robot.exceptions classes instead of a builtin: {unexpected}"
+    assert unexpected == [], (
+        f"raise better_robot.exceptions classes instead of a builtin: {unexpected}"
+    )
     stale = sorted((set(PLAIN_RAISES) | set(ratchet)) - sites)
-    assert stale == [], f"drop these entries with the fix that removed the raise: {stale}"
+    assert stale == [], (
+        f"drop these entries with the fix that removed the raise: {stale}"
+    )
 
 
 @pytest.mark.parametrize(
@@ -123,7 +160,11 @@ def test_src_raises_the_error_tree_only() -> None:
 def test_every_form_of_a_builtin_raise_is_found(statement: str, builtin: str) -> None:
     tree = ast.parse(statement)
     aliases = _builtin_aliases(tree)
-    assert [_raised_builtin(node, aliases) for node in ast.walk(tree) if _raised_builtin(node, aliases)] == [builtin]
+    assert [
+        _raised_builtin(node, aliases)
+        for node in ast.walk(tree)
+        if _raised_builtin(node, aliases)
+    ] == [builtin]
 
 
 @pytest.fixture
@@ -132,15 +173,25 @@ def human(tmp_path: Path) -> bh.HumanModel:
 
 
 @pytest.mark.slow
-def test_a_misspelled_identity_group_raises_naming_the_groups(human: bh.HumanModel) -> None:
-    with pytest.raises(UnknownNameError, match=r"unknown identity group 'beta' \(valid names: \['betas'\]\)"):
+def test_a_misspelled_identity_group_raises_naming_the_groups(
+    human: bh.HumanModel,
+) -> None:
+    with pytest.raises(
+        UnknownNameError,
+        match=r"unknown identity group 'beta' \(valid names: \['betas'\]\)",
+    ):
         human.bake(beta=torch.zeros(100, dtype=torch.float64))
 
 
 @pytest.mark.slow
-def test_a_misspelled_stream_group_raises_naming_the_groups(human: bh.HumanModel) -> None:
+def test_a_misspelled_stream_group_raises_naming_the_groups(
+    human: bh.HumanModel,
+) -> None:
     streams = {"expresion": torch.zeros(50, dtype=torch.float64)}
-    with pytest.raises(UnknownNameError, match=r"unknown stream group 'expresion' \(valid names: \['expression'\]\)"):
+    with pytest.raises(
+        UnknownNameError,
+        match=r"unknown stream group 'expresion' \(valid names: \['expression'\]\)",
+    ):
         human.bake().forward(human.model.q_neutral, streams)
 
 

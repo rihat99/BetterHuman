@@ -22,17 +22,23 @@ from better_robot.testing.snippets import check_page
 REPO = Path(__file__).parents[2]
 DOCS = REPO / "docs"
 OUTPUT_FENCE = re.compile(
-    r"^(?P<indent>[ \t]*)```[ \t]*output[^\n]*\n(?P<body>.*?)^[ \t]*```[ \t]*$", re.MULTILINE | re.DOTALL
+    r"^(?P<indent>[ \t]*)```[ \t]*output[^\n]*\n(?P<body>.*?)^[ \t]*```[ \t]*$",
+    re.MULTILINE | re.DOTALL,
 )
 IMAGE = re.compile(r"!\[[^\]]*\]\((?P<path>[^)\s]+)")
 VIDEO_SRC = re.compile(r"""(?:src|poster)=["'](?P<path>[^"']+)["']""")
-FIGURE = re.compile(r"(?<![\w/])(?P<path>(?:\.\./)*(?:figures|images)/[\w./-]+\.(?:svg|png|jpg|gif|webm|mp4|webp))")
+FIGURE = re.compile(
+    r"(?<![\w/])(?P<path>(?:\.\./)*(?:figures|images)/[\w./-]+\.(?:svg|png|jpg|gif|webm|mp4|webp))"
+)
 LICENSED = {
     "docs/install.md": "it loads the licensed SMPL, SMPL-X, MHR and SOMA weights from $BETTERHUMAN_MODELS_DIR",
     "docs/mass.md": "it prints the masses of the licensed SMPL-X body, from $BETTERHUMAN_MODELS_DIR",
 }
 #: The folders an unlisted page may read weights from: the random-weight archives and the package data.
-WEIGHT_FOLDERS = (REPO / "tests" / "support", REPO / "src" / "better_human" / "io" / "assets")
+WEIGHT_FOLDERS = (
+    REPO / "tests" / "support",
+    REPO / "src" / "better_human" / "io" / "assets",
+)
 #: The runner's ``sitecustomize``: an open of a ``.npz``, ``.pkl`` or ``.pt`` file outside ``WEIGHT_FOLDERS`` raises.
 WEIGHTS_GUARD = """
 import os, sys
@@ -64,7 +70,12 @@ def _name(page: Path) -> str:
 
 @pytest.mark.parametrize(
     "page",
-    [pytest.param(p, id=_name(p), marks=[pytest.mark.licensed] if _name(p) in LICENSED else []) for p in _pages()],
+    [
+        pytest.param(
+            p, id=_name(p), marks=[pytest.mark.licensed] if _name(p) in LICENSED else []
+        )
+        for p in _pages()
+    ],
 )
 def test_page_fences_run_and_print_their_output_fences(
     page: Path, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
@@ -73,11 +84,20 @@ def test_page_fences_run_and_print_their_output_fences(
     if _name(page) not in LICENSED:
         monkeypatch.delenv("BETTERHUMAN_MODELS_DIR", raising=False)
         (tmp_path / "sitecustomize.py").write_text(WEIGHTS_GUARD)
-        monkeypatch.setenv("PYTHONPATH", os.pathsep.join(filter(None, [str(tmp_path), os.environ.get("PYTHONPATH")])))
-        monkeypatch.setenv("BH_DOCS_WEIGHT_FOLDERS", os.pathsep.join(map(str, WEIGHT_FOLDERS)))
+        monkeypatch.setenv(
+            "PYTHONPATH",
+            os.pathsep.join(
+                filter(None, [str(tmp_path), os.environ.get("PYTHONPATH")])
+            ),
+        )
+        monkeypatch.setenv(
+            "BH_DOCS_WEIGHT_FOLDERS", os.pathsep.join(map(str, WEIGHT_FOLDERS))
+        )
     timeout_s = LICENSED_TIMEOUT_S if _name(page) in LICENSED else 120.0
     compared = check_page(page, root=REPO, timeout_s=timeout_s)
-    assert compared == len(OUTPUT_FENCE.findall(page.read_text())), f"{page.name}: an output fence went unchecked"
+    assert compared == len(OUTPUT_FENCE.findall(page.read_text())), (
+        f"{page.name}: an output fence went unchecked"
+    )
 
 
 def test_licensed_pages_exist() -> None:
@@ -88,7 +108,10 @@ def test_licensed_pages_exist() -> None:
 def _output_fences(page: Path) -> list[tuple[int, str, str]]:
     """``(line, indent, body)`` of every ```output fence on the page."""
     text = page.read_text()
-    return [(text.count("\n", 0, m.start()), m["indent"], m["body"]) for m in OUTPUT_FENCE.finditer(text)]
+    return [
+        (text.count("\n", 0, m.start()), m["indent"], m["body"])
+        for m in OUTPUT_FENCE.finditer(text)
+    ]
 
 
 @pytest.mark.parametrize("page", _pages(), ids=_name)
@@ -99,7 +122,9 @@ def test_output_fences_follow_python(page: Path) -> None:
         assert line > 0 and lines[line - 1] == indent + "```", (
             f"{page.relative_to(REPO)}:{line + 1} output fence is not docked"
         )
-        start = next(i for i in range(line - 2, -1, -1) if lines[i].startswith(indent + "```"))
+        start = next(
+            i for i in range(line - 2, -1, -1) if lines[i].startswith(indent + "```")
+        )
         assert lines[start].startswith(indent + "```python"), (
             f"{page.relative_to(REPO)}:{line + 1} output follows a non-python fence"
         )
@@ -114,16 +139,25 @@ def test_index_has_runnable_snippet() -> None:
 def test_referenced_images_exist(page: Path) -> None:
     """Every ``![...](path)`` and ``figures/*.svg`` / ``images/*`` reference of the docs and README resolves."""
     text = page.read_text()
-    paths = {m["path"] for m in IMAGE.finditer(text)} | {m["path"] for m in FIGURE.finditer(text)}
+    paths = {m["path"] for m in IMAGE.finditer(text)} | {
+        m["path"] for m in FIGURE.finditer(text)
+    }
     # mkdocs rewrites Markdown links but leaves raw HTML alone, and with directory URLs a page lives one level
     # deeper in the built site than its source: a page becomes the index page of a folder named after it.
     built_dir = page.parent if page.name == "index.md" else page.parent / page.stem
     video_paths = {
-        m["path"] for video in re.findall(r"<video.*?</video>", text, re.DOTALL) for m in VIDEO_SRC.finditer(video)
+        m["path"]
+        for video in re.findall(r"<video.*?</video>", text, re.DOTALL)
+        for m in VIDEO_SRC.finditer(video)
     }
     missing = [
         path
         for path in sorted(paths)
-        if "://" not in path and not (page.parent / path.split("#")[0]).resolve().exists()
-    ] + [path for path in sorted(video_paths) if not (built_dir / path).resolve().exists()]
+        if "://" not in path
+        and not (page.parent / path.split("#")[0]).resolve().exists()
+    ] + [
+        path
+        for path in sorted(video_paths)
+        if not (built_dir / path).resolve().exists()
+    ]
     assert not missing, f"{page.relative_to(REPO)} references missing files: {missing}"

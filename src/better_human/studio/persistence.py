@@ -77,8 +77,15 @@ def saved_path(directory: Path, name: str) -> Path:
     ``..``, an absolute path or a name holding ``/`` or ``\\`` would put the file outside the layout of rule
     H-STUDIO-2.
     """
-    if name in ("", ".", "..") or Path(name).name != name or "/" in name or "\\" in name:
-        raise ArgumentError(f"the name {name!r} is not one file name; type a name without '/', '\\' or '..'")
+    if (
+        name in ("", ".", "..")
+        or Path(name).name != name
+        or "/" in name
+        or "\\" in name
+    ):
+        raise ArgumentError(
+            f"the name {name!r} is not one file name; type a name without '/', '\\' or '..'"
+        )
     return directory / f"{name}.json"
 
 
@@ -107,7 +114,13 @@ def write_segmentation(path: str | Path, parts: Mapping[str, Sequence[int]]) -> 
     """
     path = Path(path)
     payload = {str(name): list(ids) for name, ids in parts.items()}
-    _write(path, {**header(SEGMENTATION_FORMAT), "parts": _parts_of(payload, source=str(path), fix="")})
+    _write(
+        path,
+        {
+            **header(SEGMENTATION_FORMAT),
+            "parts": _parts_of(payload, source=str(path), fix=""),
+        },
+    )
 
 
 def builtin_segmentation(family: str) -> dict[str, list[int]]:
@@ -116,9 +129,16 @@ def builtin_segmentation(family: str) -> dict[str, list[int]]:
     Raises :class:`~better_robot.exceptions.UnknownNameError` for another family.
     """
     if family not in BUILTIN_SEGMENTATIONS:
-        raise UnknownNameError("built-in segmentation", family, valid=BUILTIN_SEGMENTATIONS)
-    resource = resources.files("better_human.studio.assets") / f"{family}_vert_segmentation.json"
-    return _parts(json.loads(resource.read_text()), source=f"built-in segmentation {family!r}")
+        raise UnknownNameError(
+            "built-in segmentation", family, valid=BUILTIN_SEGMENTATIONS
+        )
+    resource = (
+        resources.files("better_human.studio.assets")
+        / f"{family}_vert_segmentation.json"
+    )
+    return _parts(
+        json.loads(resource.read_text()), source=f"built-in segmentation {family!r}"
+    )
 
 
 def read_pose(path: str | Path) -> Pose:
@@ -130,8 +150,12 @@ def read_pose(path: str | Path) -> Pose:
     path = Path(path)
     fields = upgrade(_json(path), format=POSE_FORMAT, source=str(path))
     joint_names, q = fields.get("joint_names"), fields.get("q")
-    if not isinstance(joint_names, list) or not all(isinstance(name, str) for name in joint_names):
-        raise FormatError(f"{path}: 'joint_names' must be a list of strings, got {joint_names!r}; {_FIX}")
+    if not isinstance(joint_names, list) or not all(
+        isinstance(name, str) for name in joint_names
+    ):
+        raise FormatError(
+            f"{path}: 'joint_names' must be a list of strings, got {joint_names!r}; {_FIX}"
+        )
     if not isinstance(q, list) or not all(_is_number(value) for value in q):
         raise FormatError(f"{path}: 'q' must be a list of numbers, got {q!r}; {_FIX}")
     return Pose(joint_names=tuple(joint_names), q=tuple(float(value) for value in q))
@@ -139,13 +163,20 @@ def read_pose(path: str | Path) -> Pose:
 
 def write_pose(path: str | Path, pose: Pose) -> None:
     """Write ``pose`` as a version-1 pose file, creating its folder."""
-    payload = {"joint_names": list(pose.joint_names), "q": [float(value) for value in pose.q]}
+    payload = {
+        "joint_names": list(pose.joint_names),
+        "q": [float(value) for value in pose.q],
+    }
     _write(Path(path), {**header(POSE_FORMAT), **payload})
 
 
-def check_vertex_ids(vertex_ids: Iterable[int], num_vertices: int, *, source: str) -> None:
+def check_vertex_ids(
+    vertex_ids: Iterable[int], num_vertices: int, *, source: str
+) -> None:
     """Raise :class:`~better_robot.exceptions.ArgumentError` naming ``source`` unless every id is below ``num_vertices``."""
-    out_of_range = sorted({int(vertex) for vertex in vertex_ids if vertex >= num_vertices})
+    out_of_range = sorted(
+        {int(vertex) for vertex in vertex_ids if vertex >= num_vertices}
+    )
     if out_of_range:
         raise ArgumentError(
             f"{source}: vertex ids {out_of_range[:5]} are out of range for a mesh of {num_vertices} vertices; "
@@ -158,7 +189,10 @@ def frame_config_snippet(frames: Mapping[str, tuple[int, str | None]]) -> str:
 
     :param frames: frame name -> ``(vertex_id, joint_name | None)``.
     """
-    rows = "".join(f"\n    {name!r}: ({vertex}, {joint!r})," for name, (vertex, joint) in frames.items())
+    rows = "".join(
+        f"\n    {name!r}: ({vertex}, {joint!r}),"
+        for name, (vertex, joint) in frames.items()
+    )
     return f"contact_frames={{{rows}\n}}"
 
 
@@ -181,7 +215,9 @@ def _write(path: Path, payload: Mapping[str, Any]) -> None:
 
 def _parts(data: Any, *, source: str) -> dict[str, list[int]]:
     if not isinstance(data, Mapping):
-        raise FormatError(f"{source}: a segmentation is a JSON object, got {type(data).__name__}; {_FIX}")
+        raise FormatError(
+            f"{source}: a segmentation is a JSON object, got {type(data).__name__}; {_FIX}"
+        )
     if "format" not in data and not all(isinstance(ids, list) for ids in data.values()):
         raise FormatError(
             f"{source}: names no format and is not a version-0 segmentation ({{part name: vertex ids}}); {_FIX}"
@@ -193,15 +229,27 @@ def _parts(data: Any, *, source: str) -> dict[str, list[int]]:
 def _parts_of(parts: Any, *, source: str, fix: str) -> dict[str, list[int]]:
     """``parts`` checked; ``fix`` ends each refusal (a reader names how to fix the file, a writer nothing)."""
     if not isinstance(parts, Mapping):
-        raise FormatError(f"{source}: 'parts' must map each part name to its vertex ids, got {parts!r}{fix}")
+        raise FormatError(
+            f"{source}: 'parts' must map each part name to its vertex ids, got {parts!r}{fix}"
+        )
     for name, ids in parts.items():
-        if not isinstance(ids, list) or not ids or not all(_is_vertex_id(vertex) for vertex in ids):
-            raise FormatError(f"{source}: part {name!r} must be a non-empty list of vertex ids (ints >= 0){fix}")
+        if (
+            not isinstance(ids, list)
+            or not ids
+            or not all(_is_vertex_id(vertex) for vertex in ids)
+        ):
+            raise FormatError(
+                f"{source}: part {name!r} must be a non-empty list of vertex ids (ints >= 0){fix}"
+            )
     return {str(name): [int(vertex) for vertex in ids] for name, ids in parts.items()}
 
 
 def _is_vertex_id(value: object) -> bool:
-    return isinstance(value, numbers.Integral) and not isinstance(value, bool) and value >= 0
+    return (
+        isinstance(value, numbers.Integral)
+        and not isinstance(value, bool)
+        and value >= 0
+    )
 
 
 def _is_number(value: object) -> bool:

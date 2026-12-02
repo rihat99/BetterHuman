@@ -20,22 +20,43 @@ RANDOM_WEIGHTS = ROOT / "tests" / "support" / "random_weights"
 EXAMPLE_TIMEOUT_S = 300
 
 RUNS = [
-    pytest.param("01_smpl_shape_pose.py", RANDOM_WEIGHTS / "smpl_random.npz", "scene with 3 layers", id="01"),
-    pytest.param("02_smplx_partial.py", RANDOM_WEIGHTS / "smplx_random.npz", "90 frames, 7 layers", id="02"),
-    pytest.param("03_ik_reach.py", RANDOM_WEIGHTS / "smpl_random.npz", "target moved", id="03"),
-    pytest.param("04_mhr_shape_pose.py", None, "MHR nq=132", id="04", marks=pytest.mark.licensed),
+    pytest.param(
+        "01_smpl_shape_pose.py",
+        RANDOM_WEIGHTS / "smpl_random.npz",
+        "scene with 3 layers",
+        id="01",
+    ),
+    pytest.param(
+        "02_smplx_partial.py",
+        RANDOM_WEIGHTS / "smplx_random.npz",
+        "90 frames, 7 layers",
+        id="02",
+    ),
+    pytest.param(
+        "03_ik_reach.py", RANDOM_WEIGHTS / "smpl_random.npz", "target moved", id="03"
+    ),
+    pytest.param(
+        "04_mhr_shape_pose.py", None, "MHR nq=132", id="04", marks=pytest.mark.licensed
+    ),
 ]
 
 
 @pytest.mark.slow
 @pytest.mark.parametrize(("example", "weights", "printed"), RUNS)
-def test_example_check_runs_headless(example: str, weights: Path | None, printed: str) -> None:
+def test_example_check_runs_headless(
+    example: str, weights: Path | None, printed: str
+) -> None:
     command = [sys.executable, str(ROOT / "examples" / example), "--check"]
     if weights is not None:
         command += ["--model-path", str(weights)]
     environment = {**os.environ, "OMP_NUM_THREADS": "2", "CUDA_VISIBLE_DEVICES": ""}
     completed = subprocess.run(
-        command, capture_output=True, text=True, env=environment, timeout=EXAMPLE_TIMEOUT_S, check=False
+        command,
+        capture_output=True,
+        text=True,
+        env=environment,
+        timeout=EXAMPLE_TIMEOUT_S,
+        check=False,
     )
     assert completed.returncode == 0, completed.stderr[-4000:]
     assert printed in completed.stdout, completed.stdout

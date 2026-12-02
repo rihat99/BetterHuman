@@ -47,7 +47,11 @@ class ClassicFormat(ABC):
 
     @abstractmethod
     def to_fields(
-        self, identity: Identity, q: torch.Tensor, *, streams: Mapping[str, torch.Tensor]
+        self,
+        identity: Identity,
+        q: torch.Tensor,
+        *,
+        streams: Mapping[str, torch.Tensor],
     ) -> dict[str, torch.Tensor | None]:
         """The fields of ``q (..., nq)`` and every stream group ``(..., n)``, all at one batch that covers the identity's."""
 
@@ -66,7 +70,9 @@ def from_classic(
     whose batch shapes do not broadcast; ``TypeError`` for a field that is not a tensor.
     """
     if not isinstance(human, HumanModel):
-        raise ArgumentError(f"from_classic takes a HumanModel first, got {type(human).__name__}")
+        raise ArgumentError(
+            f"from_classic takes a HumanModel first, got {type(human).__name__}"
+        )
     spec = human.spec
     classic_format = spec.classic
     if not isinstance(classic, classic_format.classic_type):
@@ -83,7 +89,13 @@ def from_classic(
             if value is None:
                 fields[name] = exemplar.new_zeros(shapes[name])
                 continue
-            fields[name] = check_tensor(name, value, shape=shapes[name], dtype=exemplar.dtype, device=exemplar.device)
+            fields[name] = check_tensor(
+                name,
+                value,
+                shape=shapes[name],
+                dtype=exemplar.dtype,
+                device=exemplar.device,
+            )
             batches[name] = value.shape[: value.dim() - len(shapes[name])]
         elif value is not None:
             raise ArgumentError(
@@ -94,7 +106,12 @@ def from_classic(
     return classic_format.from_fields(human, fields, mass=mass)
 
 
-def to_classic(identity: Identity, q: torch.Tensor, *, streams: Mapping[str, torch.Tensor] | None = None) -> Any:
+def to_classic(
+    identity: Identity,
+    q: torch.Tensor,
+    *,
+    streams: Mapping[str, torch.Tensor] | None = None,
+) -> Any:
     """The family's ``*Classic`` parameters of ``identity`` posed at ``q (..., nq)`` with stream groups ``(..., n)``.
 
     Every field comes back at the batch of ``q``, the streams and the identity broadcast together; an omitted stream
@@ -115,7 +132,9 @@ def to_classic(identity: Identity, q: torch.Tensor, *, streams: Mapping[str, tor
     for name in streams:
         if name not in spec.stream_bases:
             raise UnknownNameError("stream group", name, valid=list(spec.stream_bases))
-    q = check_tensor("q", q, shape=(identity.model.nq,), dtype=exemplar.dtype, device=exemplar.device)
+    q = check_tensor(
+        "q", q, shape=(identity.model.nq,), dtype=exemplar.dtype, device=exemplar.device
+    )
     streams = _checked_groups(streams, spec.stream_groups, exemplar, require_all=False)
     batch = check_broadcast(
         q=q.shape[:-1],
@@ -123,10 +142,14 @@ def to_classic(identity: Identity, q: torch.Tensor, *, streams: Mapping[str, tor
         **{name: value.shape[:-1] for name, value in streams.items()},
     )
     streams = {
-        name: streams[name].expand(*batch, width) if name in streams else exemplar.new_zeros((*batch, width))
+        name: streams[name].expand(*batch, width)
+        if name in streams
+        else exemplar.new_zeros((*batch, width))
         for name, width in spec.stream_groups.items()
     }
-    fields = spec.classic.to_fields(identity, q.expand(*batch, identity.model.nq), streams=streams)
+    fields = spec.classic.to_fields(
+        identity, q.expand(*batch, identity.model.nq), streams=streams
+    )
     return spec.classic.classic_type(**fields)
 
 

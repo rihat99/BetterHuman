@@ -12,9 +12,7 @@ import tomllib
 from pathlib import Path
 
 REPO = Path(__file__).parents[2]
-README_LINE = (
-    "Code: Apache-2.0 ([LICENSE](LICENSE)). Body-model weights and data derived from them keep their own licences."
-)
+README_LINE = "Code: Apache-2.0 ([LICENSE](LICENSE)). Body-model weights and data derived from them keep their own licences."
 #: The common code licences other than Apache-2.0, by SPDX identifier or name, and a "released under" claim.
 OTHER_LICENCES = re.compile(
     r"\b(MIT|BSD|L?GPL|AGPL|MPL|ISC|EPL|CDDL|Unlicense|WTFPL|CC0|CC[- ]BY|Apache[- ]1(\.\d)?|"
@@ -24,7 +22,9 @@ OTHER_LICENCES = re.compile(
 
 
 def test_license_text_pyproject_and_readme_agree() -> None:
-    license_head = [line.strip() for line in (REPO / "LICENSE").read_text().splitlines()[:2]]
+    license_head = [
+        line.strip() for line in (REPO / "LICENSE").read_text().splitlines()[:2]
+    ]
     project = tomllib.loads((REPO / "pyproject.toml").read_text())["project"]
     assert license_head == ["Apache License", "Version 2.0, January 2004"]
     assert project["license"] == "Apache-2.0"
@@ -43,7 +43,13 @@ def test_no_other_licence_is_claimed() -> None:
 
 
 def test_a_planted_licence_claim_is_found() -> None:
-    claims = ["This code is released under the MIT licence.", "License :: OSI Approved :: BSD License", "GPL-3.0"]
+    claims = [
+        "This code is released under the MIT licence.",
+        "License :: OSI Approved :: BSD License",
+        "GPL-3.0",
+    ]
     assert all(OTHER_LICENCES.search(claim) for claim in claims)
     assert not OTHER_LICENCES.search(README_LINE)
-    assert not OTHER_LICENCES.search("BetterHuman is released under the Apache-2.0 licence.")
+    assert not OTHER_LICENCES.search(
+        "BetterHuman is released under the Apache-2.0 licence."
+    )

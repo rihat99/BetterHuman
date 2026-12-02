@@ -31,12 +31,24 @@ CACHES = {
 }
 FUNCTOOLS_CACHE_NAMES = {"cache", "lru_cache", "cached_property"}
 FUNCTOOLS_CACHES: dict[str, str] = {}
-STORES = {"dict", "list", "set", "defaultdict", "OrderedDict", "Counter", "WeakKeyDictionary", "WeakValueDictionary"}
+STORES = {
+    "dict",
+    "list",
+    "set",
+    "defaultdict",
+    "OrderedDict",
+    "Counter",
+    "WeakKeyDictionary",
+    "WeakValueDictionary",
+}
 FRAMES = {"heel": (3458, None), "tip": (412, "neck")}
 
 
 def _modules() -> list[tuple[str, ast.Module]]:
-    return [(file.relative_to(REPO).as_posix(), ast.parse(file.read_text())) for file in sorted(SRC.rglob("*.py"))]
+    return [
+        (file.relative_to(REPO).as_posix(), ast.parse(file.read_text()))
+        for file in sorted(SRC.rglob("*.py"))
+    ]
 
 
 def _late_fields(tree: ast.Module) -> list[str]:
@@ -49,7 +61,9 @@ def _late_fields(tree: ast.Module) -> list[str]:
         if isinstance(item, ast.AnnAssign)
         and isinstance(item.value, ast.Call)
         and any(
-            keyword.arg == "init" and isinstance(keyword.value, ast.Constant) and keyword.value.value is False
+            keyword.arg == "init"
+            and isinstance(keyword.value, ast.Constant)
+            and keyword.value.value is False
             for keyword in item.value.keywords
         )
     ]
@@ -59,10 +73,22 @@ def _module_stores(tree: ast.Module) -> list[str]:
     """Every module-level name bound to an empty container: a store a function could fill as a cache."""
     found = []
     for statement in tree.body:
-        value = statement.value if isinstance(statement, ast.Assign | ast.AnnAssign) else None
-        empty_literal = isinstance(value, ast.Dict | ast.List | ast.Set) and not ast.unparse(value).strip("{}[]")
+        value = (
+            statement.value
+            if isinstance(statement, ast.Assign | ast.AnnAssign)
+            else None
+        )
+        empty_literal = isinstance(
+            value, ast.Dict | ast.List | ast.Set
+        ) and not ast.unparse(value).strip("{}[]")
         call = value.func if isinstance(value, ast.Call) else None
-        name = call.id if isinstance(call, ast.Name) else call.attr if isinstance(call, ast.Attribute) else None
+        name = (
+            call.id
+            if isinstance(call, ast.Name)
+            else call.attr
+            if isinstance(call, ast.Attribute)
+            else None
+        )
         if empty_literal or (name in STORES and not value.args):
             found.append(ast.unparse(statement))
     return found
@@ -76,7 +102,13 @@ def _reaches(tree: ast.Module) -> list[tuple[str, str | None]]:
     def visit(node: ast.AST, function: str | None) -> None:
         if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
             function = node.name
-        name = node.attr if isinstance(node, ast.Attribute) else node.value if isinstance(node, ast.Constant) else None
+        name = (
+            node.attr
+            if isinstance(node, ast.Attribute)
+            else node.value
+            if isinstance(node, ast.Constant)
+            else None
+        )
         if isinstance(name, str) and name in names:
             reaches.append((name, function))
         for child in ast.iter_child_nodes(node):
@@ -116,7 +148,9 @@ def _functools_caches(tree: ast.Module) -> list[str | None]:
 
 
 def _state(*, grad: bool) -> bh.HumanState:
-    human = bh.HumanModel.from_spec(random_weight_spec("smpl", dtype=torch.float64), density=None)
+    human = bh.HumanModel.from_spec(
+        random_weight_spec("smpl", dtype=torch.float64), density=None
+    )
     return human.bake().forward(human.model.q_neutral.clone().requires_grad_(grad))
 
 
@@ -124,7 +158,9 @@ def test_the_declared_caches_are_the_only_late_fields() -> None:
     """A field outside the constructor is a cache; the declared ones stay out of ``init`` and ``repr``, and their
     classes compare by identity, so a cache never enters ``==``."""
     found = {field for _, tree in _modules() for field in _late_fields(tree)}
-    assert found == CACHES.keys(), f"a new cache is the owner's decision; declare it in CACHES: {sorted(found)}"
+    assert found == CACHES.keys(), (
+        f"a new cache is the owner's decision; declare it in CACHES: {sorted(found)}"
+    )
     for cls in (bh.Identity, bh.HumanState):
         assert cls.__eq__ is object.__eq__, cls.__name__
         for field in dataclasses.fields(cls):
@@ -134,8 +170,14 @@ def test_the_declared_caches_are_the_only_late_fields() -> None:
 
 def test_no_module_level_store_in_src() -> None:
     """No module binds a name to an empty container, which a function would fill as a process-wide cache."""
-    found = [f"{path}: {store}" for path, tree in _modules() for store in _module_stores(tree)]
-    assert found == [], "a store that outlives its call is a cache:\n  " + "\n  ".join(found)
+    found = [
+        f"{path}: {store}"
+        for path, tree in _modules()
+        for store in _module_stores(tree)
+    ]
+    assert found == [], "a store that outlives its call is a cache:\n  " + "\n  ".join(
+        found
+    )
 
 
 def test_only_its_function_reaches_a_cache() -> None:
@@ -152,7 +194,11 @@ def test_only_its_function_reaches_a_cache() -> None:
 
 def test_functools_caches_are_the_reasoned_ones() -> None:
     """A ``functools`` cache lives as long as the process: each one needs its reason in ``FUNCTOOLS_CACHES``."""
-    found = {f"{path}::{function}" for path, tree in _modules() for function in _functools_caches(tree)}
+    found = {
+        f"{path}::{function}"
+        for path, tree in _modules()
+        for function in _functools_caches(tree)
+    }
     assert found == FUNCTOOLS_CACHES.keys(), (
         f"functools caches without a reason: {sorted(found - FUNCTOOLS_CACHES.keys())}; "
         f"entries whose cache is gone: {sorted(FUNCTOOLS_CACHES.keys() - found)}"
@@ -193,7 +239,9 @@ def test_an_inference_tensor_never_serves_a_call_outside_inference_mode() -> Non
     with torch.no_grad():
         vertices, skin_affines = state.vertices, state.skin_affines
         placements = state.identity._contact_placements(FRAMES)[1]
-    assert not any(value.is_inference() for value in (vertices, skin_affines, placements))
+    assert not any(
+        value.is_inference() for value in (vertices, skin_affines, placements)
+    )
     weights = torch.ones(3, dtype=vertices.dtype, requires_grad=True)
     (vertices * weights).sum().backward()
 
@@ -205,12 +253,16 @@ def test_a_compiled_call_stores_placements_made_outside_inference_mode() -> None
     stored its inference tensors under that key and a later eager ``no_grad`` read got them; storing none, a compiled
     caller recomputed them on every call."""
     state = _state(grad=False)
-    compiled = torch.compile(lambda state: state.contact_frame_poses(FRAMES), backend="eager")
+    compiled = torch.compile(
+        lambda state: state.contact_frame_poses(FRAMES), backend="eager"
+    )
     with torch.inference_mode():
         assert compiled(state).is_inference()
     ((key, (_, local)),) = state.identity._frame_placements.items()
     assert key[1:] == (False, False) and not local.is_inference()
     with torch.no_grad():
         assert state.identity._contact_placements(FRAMES)[1] is local
-        with patch.object(bh.Identity, "_placements", side_effect=AssertionError("computed again")):
+        with patch.object(
+            bh.Identity, "_placements", side_effect=AssertionError("computed again")
+        ):
             compiled(state)

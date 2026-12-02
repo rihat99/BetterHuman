@@ -23,7 +23,9 @@ TABLES = (_tables.SMPL, _tables.SMPLH, _tables.SMPLX, _tables.MANO, _tables.FLAM
 
 @pytest.mark.parametrize("family", list(LAYOUTS))
 @pytest.mark.parametrize("more", [False, True], ids=["fewer", "more"])
-def test_a_file_with_another_vertex_count_raises(family: str, more: bool, tmp_path: Path) -> None:
+def test_a_file_with_another_vertex_count_raises(
+    family: str, more: bool, tmp_path: Path
+) -> None:
     expected = getattr(_tables, family.upper()).num_vertices
     found = expected + 1 if more else 50
     path = write_family(tmp_path, family, num_vertices=found)
@@ -33,7 +35,9 @@ def test_a_file_with_another_vertex_count_raises(family: str, more: bool, tmp_pa
 
 
 @pytest.mark.parametrize("table", TABLES, ids=lambda table: table.name)
-def test_the_shipped_vertex_data_fit_the_table_vertex_count(table: _tables.FamilyTable) -> None:
+def test_the_shipped_vertex_data_fit_the_table_vertex_count(
+    table: _tables.FamilyTable,
+) -> None:
     if table.keypoint_vertex_ids:
         assert max(table.keypoint_vertex_ids) < table.num_vertices
     if table.closed_segmentation is not None:
@@ -41,4 +45,7 @@ def test_the_shipped_vertex_data_fit_the_table_vertex_count(table: _tables.Famil
 
 
 def test_the_shipped_contact_frames_fit_smplx() -> None:
-    assert max(vertex for vertex, _ in shipped_frame_set("smplx_contacts").values()) < _tables.SMPLX.num_vertices
+    assert (
+        max(vertex for vertex, _ in shipped_frame_set("smplx_contacts").values())
+        < _tables.SMPLX.num_vertices
+    )

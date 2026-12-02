@@ -27,7 +27,11 @@ def _classes() -> list[tuple[str, type]]:
     for _, name, _ in pkgutil.walk_packages(better_human.__path__, "better_human."):
         module = importlib.import_module(name)
         for attribute, value in vars(module).items():
-            if inspect.isclass(value) and value.__module__ == name and not issubclass(value, BaseException):
+            if (
+                inspect.isclass(value)
+                and value.__module__ == name
+                and not issubclass(value, BaseException)
+            ):
                 found[f"{name}.{attribute}"] = value
     return sorted(found.items())
 
@@ -39,18 +43,30 @@ def _undecided(cls: type) -> bool:
 
 def _final_bases(cls: type) -> list[str]:
     """The qualified names of the ``@final`` classes ``cls`` derives from."""
-    return [f"{base.__module__}.{base.__qualname__}" for base in cls.__mro__[1:] if base.__dict__.get("__final__")]
+    return [
+        f"{base.__module__}.{base.__qualname__}"
+        for base in cls.__mro__[1:]
+        if base.__dict__.get("__final__")
+    ]
 
 
-@pytest.mark.parametrize(("qualname", "cls"), _classes(), ids=[qualname for qualname, _ in _classes()])
+@pytest.mark.parametrize(
+    ("qualname", "cls"), _classes(), ids=[qualname for qualname, _ in _classes()]
+)
 def test_no_class_derives_from_a_final_class(qualname: str, cls: type) -> None:
-    assert not _final_bases(cls), f"{qualname} derives from the @final {_final_bases(cls)} (rule H-API-1)"
+    assert not _final_bases(cls), (
+        f"{qualname} derives from the @final {_final_bases(cls)} (rule H-API-1)"
+    )
 
 
-@pytest.mark.parametrize(("qualname", "cls"), _classes(), ids=[qualname for qualname, _ in _classes()])
+@pytest.mark.parametrize(
+    ("qualname", "cls"), _classes(), ids=[qualname for qualname, _ in _classes()]
+)
 def test_class_is_abstract_or_final(qualname: str, cls: type) -> None:
     ratchet = json.loads(RATCHET.read_text())
-    assert not _undecided(cls) or qualname in ratchet, f"{qualname} is neither abstract nor @final"
+    assert not _undecided(cls) or qualname in ratchet, (
+        f"{qualname} is neither abstract nor @final"
+    )
 
 
 def test_a_subclass_of_a_final_class_is_undecided() -> None:
@@ -67,7 +83,11 @@ def test_a_subclass_of_a_final_class_is_undecided() -> None:
 
     assert not _undecided(Sealed)
     assert _undecided(Inheritor)
-    assert _final_bases(Inheritor) == _final_bases(SealedInheritor) == [f"{__name__}.{Sealed.__qualname__}"]
+    assert (
+        _final_bases(Inheritor)
+        == _final_bases(SealedInheritor)
+        == [f"{__name__}.{Sealed.__qualname__}"]
+    )
 
 
 def test_ratchet_names_only_undecided_classes() -> None:

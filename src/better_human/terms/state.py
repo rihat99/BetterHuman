@@ -23,13 +23,24 @@ def baked_identity(human: HumanModel, *groups: str, mass: bool = True) -> TermFn
         raise ArgumentError(f"mass must be bool (True or False), got {mass!r}")
     for name in groups:
         if name not in human.spec.identity_bases:
-            raise UnknownNameError("identity group", name, valid=list(human.spec.identity_bases))
+            raise UnknownNameError(
+                "identity group", name, valid=list(human.spec.identity_bases)
+            )
     names = groups or tuple(human.spec.identity_groups)
-    return TermFn(fn=lambda *values: human.bake(mass=mass, **dict(zip(names, values, strict=True))), reads=names)
+    return TermFn(
+        fn=lambda *values: human.bake(
+            mass=mass, **dict(zip(names, values, strict=True))
+        ),
+        reads=names,
+    )
 
 
 def human_state(
-    identity: Identity | None = None, *, q: str = "q", streams: Sequence[str] = (), identity_name: str | None = None
+    identity: Identity | None = None,
+    *,
+    q: str = "q",
+    streams: Sequence[str] = (),
+    identity_name: str | None = None,
 ) -> TermFn:
     """Cached value: ``identity.forward(q, streams)``.
 
@@ -40,7 +51,9 @@ def human_state(
     :class:`~better_robot.exceptions.ArgumentError` unless exactly one of ``identity`` and ``identity_name`` is given.
     """
     if (identity is None) == (identity_name is None):
-        raise ArgumentError("human_state: give exactly one of identity and identity_name")
+        raise ArgumentError(
+            "human_state: give exactly one of identity and identity_name"
+        )
     streams = tuple(streams)
     if identity is not None:
         known = identity.human.spec.stream_bases
@@ -51,7 +64,9 @@ def human_state(
     def fixed(pose: torch.Tensor, *values: torch.Tensor) -> HumanState:
         return identity.forward(pose, dict(zip(streams, values, strict=True)))
 
-    def variable(subject: Identity, pose: torch.Tensor, *values: torch.Tensor) -> HumanState:
+    def variable(
+        subject: Identity, pose: torch.Tensor, *values: torch.Tensor
+    ) -> HumanState:
         return subject.forward(pose, dict(zip(streams, values, strict=True)))
 
     if identity is not None:

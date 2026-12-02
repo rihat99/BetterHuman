@@ -13,7 +13,9 @@ def _valid_smpl_data() -> dict[str, np.ndarray]:
     return {
         "v_template": np.zeros((vertex_count, 3), dtype=np.float64),
         "shapedirs": np.zeros((vertex_count, 3, 10), dtype=np.float64),
-        "posedirs": np.zeros((vertex_count, 3, (joint_count - 1) * 9), dtype=np.float64),
+        "posedirs": np.zeros(
+            (vertex_count, 3, (joint_count - 1) * 9), dtype=np.float64
+        ),
         "J_regressor": np.zeros((joint_count, vertex_count), dtype=np.float64),
         "weights": np.zeros((vertex_count, joint_count), dtype=np.float64),
         "kintree_table": np.zeros((2, joint_count), dtype=np.int32),
@@ -31,7 +33,9 @@ def test_missing_field_error_names_field_file_and_remedy() -> None:
     data = _valid_smpl_data()
     del data["weights"]
 
-    with pytest.raises(ValueError, match=r"synthetic\.npz.*'weights'.*required field.*Reconvert"):
+    with pytest.raises(
+        ValueError, match=r"synthetic\.npz.*'weights'.*required field.*Reconvert"
+    ):
         validate(data, SMPL_SCHEMA, source="synthetic.npz")
 
 
@@ -39,7 +43,9 @@ def test_wrong_shape_error_reports_symbolic_expectation() -> None:
     data = _valid_smpl_data()
     data["weights"] = np.zeros((4, 2), dtype=np.float64)
 
-    with pytest.raises(ValueError, match=r"broken\.npz.*'weights'.*dimension J = 3.*got 2.*Reconvert"):
+    with pytest.raises(
+        ValueError, match=r"broken\.npz.*'weights'.*dimension J = 3.*got 2.*Reconvert"
+    ):
         validate(data, SMPL_SCHEMA, source="broken.npz")
 
 
@@ -47,7 +53,9 @@ def test_wrong_dtype_error_is_actionable() -> None:
     data = _valid_smpl_data()
     data["shapedirs"] = np.zeros((4, 3, 10), dtype=np.float32)
 
-    with pytest.raises(ValueError, match=r"wrong_dtype\.npz.*'shapedirs'.*dtype float64.*dtype float32"):
+    with pytest.raises(
+        ValueError, match=r"wrong_dtype\.npz.*'shapedirs'.*dtype float64.*dtype float32"
+    ):
         validate(data, SMPL_SCHEMA, source="wrong_dtype.npz")
 
 
@@ -56,19 +64,27 @@ def test_multiple_wrong_ranks_never_leak_an_unbound_dimension_error() -> None:
     data["weights"] = np.zeros(4, dtype=np.float64)
     data["kintree_table"] = np.zeros(3, dtype=np.int32)
 
-    with pytest.raises(ValueError, match=r"broken_ranks\.npz.*'weights'.*rank 2.*Reconvert"):
+    with pytest.raises(
+        ValueError, match=r"broken_ranks\.npz.*'weights'.*rank 2.*Reconvert"
+    ):
         validate(data, SMPL_SCHEMA, source="broken_ranks.npz")
 
 
-def test_mhr_schema_accepts_the_complete_format_v2_mapping(mhr_data: dict[str, np.ndarray]) -> None:
+def test_mhr_schema_accepts_the_complete_format_v2_mapping(
+    mhr_data: dict[str, np.ndarray],
+) -> None:
     assert set(mhr_data) == set(MHR_SCHEMA.fields)
     validate(mhr_data, MHR_SCHEMA, source="mhr_lod6.npz")
 
 
-def test_mhr_schema_binds_vertex_count_across_geometry_fields(mhr_data: dict[str, np.ndarray]) -> None:
+def test_mhr_schema_binds_vertex_count_across_geometry_fields(
+    mhr_data: dict[str, np.ndarray],
+) -> None:
     mhr_data["expression_basis"] = np.zeros((5, 3, 72), dtype=np.float32)
 
-    with pytest.raises(ValueError, match=r"mhr_lod6\.npz.*'expression_basis'.*dimension V = 4.*got 5"):
+    with pytest.raises(
+        ValueError, match=r"mhr_lod6\.npz.*'expression_basis'.*dimension V = 4.*got 5"
+    ):
         validate(mhr_data, MHR_SCHEMA, source="mhr_lod6.npz")
 
 
@@ -84,7 +100,11 @@ def test_mhr_schema_binds_vertex_count_across_geometry_fields(mhr_data: dict[str
             id="flattened_corrective_width",
         ),
         pytest.param(
-            "lod", np.zeros(1, dtype=np.int64), "wrong_scalar.npz", r"'lod'.*rank 0.*shape \(1,\)", id="scalar_lod"
+            "lod",
+            np.zeros(1, dtype=np.int64),
+            "wrong_scalar.npz",
+            r"'lod'.*rank 0.*shape \(1,\)",
+            id="scalar_lod",
         ),
         pytest.param(
             "model_parameter_channel_types",
@@ -103,7 +123,11 @@ def test_mhr_schema_binds_vertex_count_across_geometry_fields(mhr_data: dict[str
     ],
 )
 def test_mhr_schema_rejects(
-    mhr_data: dict[str, np.ndarray], key: str, bad_value: np.ndarray, source: str, match: str
+    mhr_data: dict[str, np.ndarray],
+    key: str,
+    bad_value: np.ndarray,
+    source: str,
+    match: str,
 ) -> None:
     mhr_data[key] = bad_value
     with pytest.raises(ValueError, match=match):

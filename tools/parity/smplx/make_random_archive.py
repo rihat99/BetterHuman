@@ -47,12 +47,16 @@ class Layout:
 
 FAMILIES = {
     "smpl": Layout(6890, (24,), 10, np.float64, np.float64, np.uint32),
-    "smplh": Layout(6890, (22, 15, 15), 16, np.float64, np.float64, np.int64),  # AMASS SMPL+H: no hand PCA
+    "smplh": Layout(
+        6890, (22, 15, 15), 16, np.float64, np.float64, np.int64
+    ),  # AMASS SMPL+H: no hand PCA
     "smplx": Layout(10475, (22, 3, 15, 15), 400, np.float32, np.float64, np.int64),
 }
 
 
-def _steps(rng: np.random.Generator, shape: tuple[int, ...], *, step: float, largest: int) -> np.ndarray:
+def _steps(
+    rng: np.random.Generator, shape: tuple[int, ...], *, step: float, largest: int
+) -> np.ndarray:
     """Integers in ``[-largest, largest]`` times ``step`` (a power of two)."""
     return rng.integers(-largest, largest + 1, size=shape) * step
 
@@ -64,14 +68,21 @@ def _partition(rng: np.random.Generator, count: int, total: int) -> np.ndarray:
 
 
 def _convex_rows(
-    rng: np.random.Generator, rows: int, columns: int, *, counts: tuple[int, ...], total: int
+    rng: np.random.Generator,
+    rows: int,
+    columns: int,
+    *,
+    counts: tuple[int, ...],
+    total: int,
 ) -> np.ndarray:
     """``(rows, columns)``: each row is a partition of 1 (``_partition``) over a random set of columns, whose size is
     drawn from ``counts``."""
     matrix = np.zeros((rows, columns))
     for row in range(rows):
         count = int(rng.choice(counts))
-        matrix[row, rng.choice(columns, size=count, replace=False)] = _partition(rng, count, total)
+        matrix[row, rng.choice(columns, size=count, replace=False)] = _partition(
+            rng, count, total
+        )
     return matrix
 
 
@@ -81,7 +92,10 @@ def _parents(rng: np.random.Generator, groups: tuple[int, ...]) -> list[int]:
     parents = [-1, *(int(rng.integers(joint)) for joint in range(1, body))]
     start = body
     for size in groups[1:]:
-        parents += [int(rng.choice([*range(body), *range(start, joint)])) for joint in range(start, start + size)]
+        parents += [
+            int(rng.choice([*range(body), *range(start, joint)]))
+            for joint in range(start, start + size)
+        ]
         start += size
     return parents
 
@@ -100,24 +114,42 @@ def make_arrays(family: str, seed: int = SEED) -> dict[str, np.ndarray]:
 
     parents = _parents(rng, layout.groups)
     regressor = np.zeros((num_joints, num_vertices))
-    regressor[:, blended] = _convex_rows(rng, num_joints, blended.size, counts=(8,), total=64)
-    root = np.iinfo(layout.kintree).max if np.issubdtype(layout.kintree, np.unsignedinteger) else -1
+    regressor[:, blended] = _convex_rows(
+        rng, num_joints, blended.size, counts=(8,), total=64
+    )
+    root = (
+        np.iinfo(layout.kintree).max
+        if np.issubdtype(layout.kintree, np.unsignedinteger)
+        else -1
+    )
     strip = np.arange(num_vertices - 2)
     faces = np.stack((strip, strip + 1, strip + 2), axis=1)
-    faces[1::2, :2] = faces[1::2, 1::-1]  # every other face reversed: neighbours cross their shared edge oppositely
+    faces[1::2, :2] = faces[
+        1::2, 1::-1
+    ]  # every other face reversed: neighbours cross their shared edge oppositely
     arrays = {
-        "v_template": _steps(rng, (num_vertices, 3), step=2**-8, largest=128).astype(layout.floats),
+        "v_template": _steps(rng, (num_vertices, 3), step=2**-8, largest=128).astype(
+            layout.floats
+        ),
         "shapedirs": blend_shapes(layout.shape_columns, layout.shapedirs),
         "posedirs": blend_shapes((num_joints - 1) * 9, layout.floats),
         "J_regressor": regressor.astype(layout.floats),
-        "weights": _convex_rows(rng, num_vertices, num_joints, counts=(1, 2, 3, 4), total=16).astype(layout.floats),
-        "kintree_table": np.array([[root, *parents[1:]], range(num_joints)], dtype=layout.kintree),
+        "weights": _convex_rows(
+            rng, num_vertices, num_joints, counts=(1, 2, 3, 4), total=16
+        ).astype(layout.floats),
+        "kintree_table": np.array(
+            [[root, *parents[1:]], range(num_joints)], dtype=layout.kintree
+        ),
         "f": faces.astype(np.uint32),
     }
     if family == "smplx":
         for side in "lr":
-            arrays[f"hands_components{side}"] = _steps(rng, (45, 45), step=2**-4, largest=8).astype(np.float32)
-            arrays[f"hands_mean{side}"] = _steps(rng, (45,), step=2**-4, largest=4).astype(np.float32)
+            arrays[f"hands_components{side}"] = _steps(
+                rng, (45, 45), step=2**-4, largest=8
+            ).astype(np.float32)
+            arrays[f"hands_mean{side}"] = _steps(
+                rng, (45,), step=2**-4, largest=4
+            ).astype(np.float32)
         arrays["lmk_faces_idx"] = rng.integers(0, len(arrays["f"]), size=51)
         arrays["lmk_bary_coords"] = np.stack([_partition(rng, 3, 8) for _ in range(51)])
     return arrays
@@ -130,7 +162,12 @@ def write_archive(path: Path, arrays: dict[str, np.ndarray]) -> None:
             buffer = io.BytesIO()
             np.lib.format.write_array(buffer, array, allow_pickle=False)
             entry = zipfile.ZipInfo(f"{name}.npy", date_time=(1980, 1, 1, 0, 0, 0))
-            archive.writestr(entry, buffer.getvalue(), compress_type=zipfile.ZIP_DEFLATED, compresslevel=9)
+            archive.writestr(
+                entry,
+                buffer.getvalue(),
+                compress_type=zipfile.ZIP_DEFLATED,
+                compresslevel=9,
+            )
 
 
 def main() -> None:

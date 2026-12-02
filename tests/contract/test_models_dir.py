@@ -35,7 +35,8 @@ def _call_name(node: ast.AST) -> str:
 def _is_base(node: ast.AST, derived: set[str]) -> bool:
     """Whether ``node`` uses ``__file__``, the working or home directory, or a name assigned from one of them."""
     return any(
-        (isinstance(sub, ast.Name) and (sub.id == "__file__" or sub.id in derived)) or _call_name(sub) in BASE_CALLS
+        (isinstance(sub, ast.Name) and (sub.id == "__file__" or sub.id in derived))
+        or _call_name(sub) in BASE_CALLS
         for sub in ast.walk(node)
     )
 
@@ -57,17 +58,31 @@ def _names(tree: ast.AST) -> tuple[set[str], set[str]]:
     aliases: set[str] = set()
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
-            aliases |= {a.asname or "better_human" for a in node.names if a.name.split(".")[0] == "better_human"}
-        elif isinstance(node, ast.ImportFrom) and node.module and node.module.split(".")[0] == "better_human":
+            aliases |= {
+                a.asname or "better_human"
+                for a in node.names
+                if a.name.split(".")[0] == "better_human"
+            }
+        elif (
+            isinstance(node, ast.ImportFrom)
+            and node.module
+            and node.module.split(".")[0] == "better_human"
+        ):
             aliases |= {a.asname or a.name for a in node.names}
-    assignments = [node for node in ast.walk(tree) if isinstance(node, ast.Assign | ast.AnnAssign) and node.value]
+    assignments = [
+        node
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Assign | ast.AnnAssign) and node.value
+    ]
     derived: set[str] = set()
     while True:  # names assigned from a base, then from those names, until nothing new
         new = {
             target.id
             for node in assignments
             if _is_base(node.value, derived)
-            for target in (node.targets if isinstance(node, ast.Assign) else [node.target])
+            for target in (
+                node.targets if isinstance(node, ast.Assign) else [node.target]
+            )
             if isinstance(target, ast.Name) and target.id not in derived
         }
         if not new:
@@ -96,7 +111,10 @@ def _builds_weights_path(node: ast.AST, aliases: set[str], derived: set[str]) ->
         return isinstance(root, ast.Name) and root.id in aliases
     if _call_name(node) in JOIN_CALLS and node.args and _is_models(node.args[0]):
         return True  # relative to the working directory
-    return any(_is_base(left, derived) and _is_models(right) for left, right in pairwise(_joined_parts(node)))
+    return any(
+        _is_base(left, derived) and _is_models(right)
+        for left, right in pairwise(_joined_parts(node))
+    )
 
 
 def _names_models_env(node: ast.AST) -> bool:
@@ -109,7 +127,11 @@ def _reads_models_env(node: ast.AST) -> bool:
     """Whether ``node`` reads the variable: ``environ[...]`` (not an assignment), ``.get(...)``, ``getenv(...)``."""
     if isinstance(node, ast.Subscript) and isinstance(node.ctx, ast.Load):
         return _names_models_env(node.slice)
-    return _call_name(node) in ("get", "getenv") and bool(node.args) and _names_models_env(node.args[0])
+    return (
+        _call_name(node) in ("get", "getenv")
+        and bool(node.args)
+        and _names_models_env(node.args[0])
+    )
 
 
 def _offences(tree: ast.AST, reader: bool = False) -> list[tuple[int, str]]:
@@ -117,7 +139,8 @@ def _offences(tree: ast.AST, reader: bool = False) -> list[tuple[int, str]]:
     return [
         (node.lineno, ast.unparse(node))
         for node in ast.walk(tree)
-        if _builds_weights_path(node, aliases, derived) or (not reader and _reads_models_env(node))
+        if _builds_weights_path(node, aliases, derived)
+        or (not reader and _reads_models_env(node))
     ]
 
 
@@ -126,9 +149,14 @@ def test_weights_are_found_through_io() -> None:
         f"{path.relative_to(REPO)}:{line}: {what}"
         for folder in SCANNED
         for path in sorted((REPO / folder).rglob("*.py"))
-        for line, what in _offences(ast.parse(path.read_text()), reader=path.relative_to(REPO) == READER)
+        for line, what in _offences(
+            ast.parse(path.read_text()), reader=path.relative_to(REPO) == READER
+        )
     ]
-    assert not offences, "weights paths built by hand (use better_human.io.weight_path):\n" + "\n".join(offences)
+    assert not offences, (
+        "weights paths built by hand (use better_human.io.weight_path):\n"
+        + "\n".join(offences)
+    )
 
 
 def test_the_scan_sees_every_spelling() -> None:
@@ -147,4 +175,8 @@ def test_the_scan_sees_every_spelling() -> None:
         "s = os.environ.get(io.load.MODELS_ENV)\nt = os.getenv(MODELS_ENV)\n"
         "fine = os.environ['HOME']\nos.environ['BETTERHUMAN_MODELS_DIR'] = str(tmp)\n"
     )
-    assert sorted({line for line, _ in _offences(ast.parse(source))}) == [6, *range(9, 21), *range(26, 32)]
+    assert sorted({line for line, _ in _offences(ast.parse(source))}) == [
+        6,
+        *range(9, 21),
+        *range(26, 32),
+    ]

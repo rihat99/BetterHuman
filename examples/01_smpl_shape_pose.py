@@ -29,24 +29,39 @@ POSE_SLIDERS = (
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--model-path", type=Path, help="SMPL .npz; otherwise $BETTERHUMAN_MODELS_DIR")
+    parser.add_argument(
+        "--model-path", type=Path, help="SMPL .npz; otherwise $BETTERHUMAN_MODELS_DIR"
+    )
     parser.add_argument("--check", action="store_true")
     parser.add_argument("--port", type=int, help="default 8080, or the next free port")
     args = parser.parse_args()
 
-    human = bh.HumanModel.from_spec(bh.families.smpl(args.model_path, num_betas=10), density=None)
+    human = bh.HumanModel.from_spec(
+        bh.families.smpl(args.model_path, num_betas=10), density=None
+    )
     betas = torch.zeros(10)
     tangent = torch.zeros(human.model.nv)
     identity = human.bake(betas=betas)
     state = identity.forward(identity.model.q_neutral)
     view = HumanView(state)
 
-    viewer = Viewer(port=args.port, theme=HUMAN_THEME, ground=False, server=FakeServer() if args.check else None)
-    viewer.add(GroundLayer(height=float(state.vertices[:, 1].min())))  # under the feet: the pelvis is at the origin
+    viewer = Viewer(
+        port=args.port,
+        theme=HUMAN_THEME,
+        ground=False,
+        server=FakeServer() if args.check else None,
+    )
+    viewer.add(
+        GroundLayer(height=float(state.vertices[:, 1].min()))
+    )  # under the feet: the pelvis is at the origin
     viewer.add(view, tags="smpl")
 
     def refresh() -> None:
-        view.update(identity.forward(integrate(identity.model, identity.model.q_neutral, tangent)))
+        view.update(
+            identity.forward(
+                integrate(identity.model, identity.model.q_neutral, tangent)
+            )
+        )
 
     def on_beta(value: float, index: int) -> None:
         nonlocal identity
@@ -81,8 +96,12 @@ def main() -> None:
         # The bend alone (shape drawn before it): the drawn forearm moves 0.48 m on SMPL, 0.73 m on the random archive.
         bend = float(np.linalg.norm(mesh.vertices - before, axis=-1).max())
         if bend < 0.05:
-            sys.exit(f"--check: the elbow bend moved the drawn mesh {bend:.4f} m; expected over 0.05 m")
-        print(f"scene with {len(view.layers)} layers; beta0 = 2, elbow bent: drawn mesh moved {bend:.2f} m")
+            sys.exit(
+                f"--check: the elbow bend moved the drawn mesh {bend:.4f} m; expected over 0.05 m"
+            )
+        print(
+            f"scene with {len(view.layers)} layers; beta0 = 2, elbow bent: drawn mesh moved {bend:.2f} m"
+        )
         return
     print(f"open {viewer.url}; Ctrl-C to exit")
     viewer.serve()

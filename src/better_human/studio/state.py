@@ -48,12 +48,16 @@ def contact_frames(
     }
 
 
-def _part_representatives(part_ids: torch.Tensor, num_parts: int, vertex_native_joints: torch.Tensor) -> list[int]:
+def _part_representatives(
+    part_ids: torch.Tensor, num_parts: int, vertex_native_joints: torch.Tensor
+) -> list[int]:
     """Return the dominant native joint index for each part label."""
     representatives: list[int] = []
     for part in range(num_parts):
         members = vertex_native_joints[part_ids == part]
-        representatives.append(0 if members.numel() == 0 else int(members.mode().values))
+        representatives.append(
+            0 if members.numel() == 0 else int(members.mode().values)
+        )
     return representatives
 
 
@@ -78,7 +82,13 @@ def compact_segmentation(
     while True:
         num_parts = len(names)
         face_parts = PartTopology.face_parts(faces, ids)
-        present = sorted({int(part) for part in face_parts.unique().tolist() if 0 <= part < num_parts})
+        present = sorted(
+            {
+                int(part)
+                for part in face_parts.unique().tolist()
+                if 0 <= part < num_parts
+            }
+        )
         if len(present) == num_parts:
             return ids, tuple(names)
         compacted = torch.full_like(ids, -1)
@@ -92,7 +102,12 @@ def compact_segmentation(
 class StudioSession:
     """The single mutable hub the studio front end reads and mutates."""
 
-    def __init__(self, body: bh.HumanModel, model_key: str, frame_set: dict[str, FrameEntry] | None = None) -> None:
+    def __init__(
+        self,
+        body: bh.HumanModel,
+        model_key: str,
+        frame_set: dict[str, FrameEntry] | None = None,
+    ) -> None:
         # The one studio lock: every GUI callback, the gizmo worker and each mutation run under it (re-entrant: nested calls).
         self.lock = threading.RLock()
         self._subscribers: list[Callable[[ChangeKind], None]] = []
@@ -119,7 +134,9 @@ class StudioSession:
             identity = body.bake(**self.shape)
             self.handles = joint_handles(identity)
             # The strongest-weighted native skin joint of each vertex, (V,).
-            self.vertex_native_joints = segment_vertices(body.spec.skin_weights, body.spec.skin_indices)
+            self.vertex_native_joints = segment_vertices(
+                body.spec.skin_weights, body.spec.skin_indices
+            )
             self._reset_default_segmentation()
             self.frame_set = dict(frame_set) if frame_set else {}
             self._recompute(identity, identity.model.q_neutral.clone())
@@ -130,7 +147,9 @@ class StudioSession:
         """Install the argmax segmentation with joint-derived part names."""
         part_ids = self.body.spec.parts.ids.clone().to(torch.long)
         num_parts = int(part_ids.max()) + 1
-        representatives = _part_representatives(part_ids, num_parts, self.vertex_native_joints)
+        representatives = _part_representatives(
+            part_ids, num_parts, self.vertex_native_joints
+        )
         joint_names = self.body.spec.joint_names
         self.part_ids = part_ids
         self.part_names = tuple(joint_names[rep] for rep in representatives)
@@ -143,26 +162,38 @@ class StudioSession:
         """
         state = identity.forward(q)
         vertices, joint_poses = state.vertices, state.joint_poses
-        frame_poses = state.contact_frame_poses(contact_frames(self.frame_set, self.body.spec.joint_names))
+        frame_poses = state.contact_frame_poses(
+            contact_frames(self.frame_set, self.body.spec.joint_names)
+        )
         self.identity: bh.Identity = identity
         self.q = q
         self.state: bh.HumanState = state
-        self.vertices, self.joint_poses, self.frame_poses = vertices, joint_poses, frame_poses
+        self.vertices, self.joint_poses, self.frame_poses = (
+            vertices,
+            joint_poses,
+            frame_poses,
+        )
 
     # -- pose ----------------------------------------------------------------
 
     def set_q(self, q: torch.Tensor) -> None:
         """Set the configuration, recompute caches, and notify a pose change."""
         with self.lock:
-            self._recompute(self.identity, q.to(dtype=self.q.dtype, device=self.q.device))
+            self._recompute(
+                self.identity, q.to(dtype=self.q.dtype, device=self.q.device)
+            )
             self._notify("pose")
 
-    def rotate_joint(self, handle: JointHandle, world_old: torch.Tensor, world_new: torch.Tensor) -> None:
+    def rotate_joint(
+        self, handle: JointHandle, world_old: torch.Tensor, world_new: torch.Tensor
+    ) -> None:
         """Apply a gizmo world-rotation edit to one joint's local ``q`` slots."""
         with self.lock:
             self.set_q(apply_local_rotation(self.q, handle, world_old, world_new))
 
-    def move_root(self, handle: JointHandle, world_old: torch.Tensor, world_new: torch.Tensor) -> None:
+    def move_root(
+        self, handle: JointHandle, world_old: torch.Tensor, world_new: torch.Tensor
+    ) -> None:
         """Move the free-flyer root by the gizmo's world delta in position and rotation.
 
         The reported root frame can sit at a fixed offset from the free flyer (MHR's pelvis height, SOMA's T-pose
@@ -170,10 +201,14 @@ class StudioSession:
         the position, and :func:`apply_local_rotation` turns the quaternion.
         """
         if handle.kind != "free_flyer":
-            raise ArgumentError(f"move_root requires a free_flyer handle, got {handle.kind!r}")
+            raise ArgumentError(
+                f"move_root requires a free_flyer handle, got {handle.kind!r}"
+            )
         with self.lock:
             q = apply_local_rotation(self.q, handle, world_old, world_new)
-            q[handle.idx_q : handle.idx_q + 3] = q[handle.idx_q : handle.idx_q + 3] + (world_new[:3] - world_old[:3])
+            q[handle.idx_q : handle.idx_q + 3] = q[handle.idx_q : handle.idx_q + 3] + (
+                world_new[:3] - world_old[:3]
+            )
             self.set_q(q)
 
     def reset_pose(self) -> None:
@@ -199,8 +234,12 @@ class StudioSession:
         """
         width = self.body.spec.identity_groups[group]
         if len(values) != width:
-            raise ArgumentError(f"shape group {group!r} expects {width} values, got {len(values)}")
-        return torch.tensor(values, dtype=self.body.spec.dtype, device=self.body.spec.device)
+            raise ArgumentError(
+                f"shape group {group!r} expects {width} values, got {len(values)}"
+            )
+        return torch.tensor(
+            values, dtype=self.body.spec.dtype, device=self.body.spec.device
+        )
 
     @property
     def total_mass(self) -> float | None:
@@ -211,7 +250,9 @@ class StudioSession:
 
     # -- segmentation and frames --------------------------------------------
 
-    def set_segmentation(self, part_names: tuple[str, ...], part_ids: torch.Tensor) -> None:
+    def set_segmentation(
+        self, part_names: tuple[str, ...], part_ids: torch.Tensor
+    ) -> None:
         """Install a new active segmentation and notify a segmentation change."""
         with self.lock:
             self.part_names = part_names
@@ -230,7 +271,9 @@ class StudioSession:
         A frame set the body refuses (MHR and SOMA take none) raises before anything changes.
         """
         with self.lock:
-            poses = self.state.contact_frame_poses(contact_frames(frame_set, self.body.spec.joint_names))
+            poses = self.state.contact_frame_poses(
+                contact_frames(frame_set, self.body.spec.joint_names)
+            )
             self.frame_set = dict(frame_set)
             self.frame_poses = poses
             self._notify("frames")
@@ -241,7 +284,9 @@ class StudioSession:
             entry = self.frame_set.get(name)
             if entry is None:
                 return
-            self.set_frame_set({**self.frame_set, name: FrameEntry(entry.vertex, joint)})
+            self.set_frame_set(
+                {**self.frame_set, name: FrameEntry(entry.vertex, joint)}
+            )
 
     # -- subscription --------------------------------------------------------
 

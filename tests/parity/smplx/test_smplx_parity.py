@@ -33,7 +33,11 @@ ATOL = 1e-6
 #: stays put would leave its shape-dependent pivot untested (the classic root pivots at ``transl + root_offset``).
 MIN_JOINT_SHAPE_MOTION = 1e-3
 #: First column of each blend group in an archive's ``shapedirs``; SMPL-X stores 300 shape then 100 expression columns.
-_GROUP_COLUMNS = {"smpl": {"betas": 0}, "smplh": {"betas": 0}, "smplx": {"betas": 0, "expression": 300}}
+_GROUP_COLUMNS = {
+    "smpl": {"betas": 0},
+    "smplh": {"betas": 0},
+    "smplx": {"betas": 0, "expression": 300},
+}
 _SMPL_GRID = (
     "beta_minus_two",
     "beta_plus_two",
@@ -79,14 +83,20 @@ LICENSED = {
     "smplx": (bh.families.smplx, "smplx", "SMPLX_NEUTRAL.npz"),
 }
 #: ``(source, family)``: every family on its random archive, and the families with licensed goldens.
-SOURCES = [*(("random", family) for family in FAMILIES), *(("licensed", family) for family in LICENSED)]
+SOURCES = [
+    *(("random", family) for family in FAMILIES),
+    *(("licensed", family) for family in LICENSED),
+]
 _MODELS: dict[tuple[Any, ...], bh.HumanModel] = {}
 
 
 def _case(source: str, *values: str) -> Any:
     """A test case of ``source``, marked ``licensed`` when its goldens are."""
     return pytest.param(
-        source, *values, marks=pytest.mark.licensed if source == "licensed" else (), id="-".join((source, *values))
+        source,
+        *values,
+        marks=pytest.mark.licensed if source == "licensed" else (),
+        id="-".join((source, *values)),
     )
 
 
@@ -96,7 +106,12 @@ def _goldens(source: str, family: str) -> Path:
 
 
 def _model(
-    source: str, family: str, dtype: torch.dtype, options: dict[str, Any], *, stream_joints: bool
+    source: str,
+    family: str,
+    dtype: torch.dtype,
+    options: dict[str, Any],
+    *,
+    stream_joints: bool,
 ) -> bh.HumanModel:
     key = (source, family, dtype, stream_joints, *sorted(options.items()))
     if key not in _MODELS:
@@ -105,7 +120,9 @@ def _model(
         else:
             loader, folder, file = LICENSED[family]
             spec = loader(weight_path(folder, file), dtype=dtype, **options)
-        _MODELS[key] = bh.HumanModel.from_spec(spec, density=None, stream_joints=stream_joints)
+        _MODELS[key] = bh.HumanModel.from_spec(
+            spec, density=None, stream_joints=stream_joints
+        )
     return _MODELS[key]
 
 
@@ -123,14 +140,27 @@ def _options(golden: np.lib.npyio.NpzFile) -> dict[str, Any]:
 
 
 def _errors(
-    source: str, family: str, case: str, dtype: torch.dtype, *, stream_joints: bool = True
+    source: str,
+    family: str,
+    case: str,
+    dtype: torch.dtype,
+    *,
+    stream_joints: bool = True,
 ) -> tuple[float, float]:
     """Largest vertex and joint distances in metres between the model on ``case``'s classic inputs and its golden."""
     classic_type = FAMILIES[family][0]
-    with np.load(_goldens(source, family) / f"{case}.npz", allow_pickle=False) as golden:
-        human = _model(source, family, dtype, _options(golden), stream_joints=stream_joints)
-        fields = {field.name for field in dataclasses.fields(classic_type)} & set(golden.files)
-        classic = classic_type(**{name: torch.from_numpy(golden[name]).to(dtype) for name in fields})
+    with np.load(
+        _goldens(source, family) / f"{case}.npz", allow_pickle=False
+    ) as golden:
+        human = _model(
+            source, family, dtype, _options(golden), stream_joints=stream_joints
+        )
+        fields = {field.name for field in dataclasses.fields(classic_type)} & set(
+            golden.files
+        )
+        classic = classic_type(
+            **{name: torch.from_numpy(golden[name]).to(dtype) for name in fields}
+        )
         expected_vertices = torch.from_numpy(golden["vertices"]).to(dtype)
         expected_joints = torch.from_numpy(golden["joints"]).to(dtype)
     identity, q, streams = bh.from_classic(human, classic)
@@ -143,7 +173,9 @@ def _errors(
 def test_goldens_are_the_dump_grid(source: str, family: str) -> None:
     directory = _goldens(source, family)
     found = {path.stem for path in directory.glob("*.npz")}
-    assert found == set(FAMILIES[family][1]), f"parity goldens in {directory} are missing or unexpected"
+    assert found == set(FAMILIES[family][1]), (
+        f"parity goldens in {directory} are missing or unexpected"
+    )
 
 
 @pytest.mark.parametrize("family", FAMILIES)
@@ -151,7 +183,9 @@ def test_every_random_weight_joint_moves_with_shape(family: str) -> None:
     arrays = random_weight_arrays(family)
     regressor, shapedirs = arrays["J_regressor"].double(), arrays["shapedirs"].double()
     for group, start in _GROUP_COLUMNS[family].items():
-        joint_bases = torch.einsum("jv,vcs->jcs", regressor, shapedirs[..., start : start + 10])
+        joint_bases = torch.einsum(
+            "jv,vcs->jcs", regressor, shapedirs[..., start : start + 10]
+        )
         motion = torch.linalg.vector_norm(joint_bases, dim=(1, 2))
         still = torch.nonzero(motion < MIN_JOINT_SHAPE_MOTION).flatten().tolist()
         assert not still, (
@@ -160,20 +194,38 @@ def test_every_random_weight_joint_moves_with_shape(family: str) -> None:
         )
 
 
-@pytest.mark.parametrize("dtype", [torch.float64, torch.float32], ids=["float64", "float32"])
+@pytest.mark.parametrize(
+    "dtype", [torch.float64, torch.float32], ids=["float64", "float32"]
+)
 @pytest.mark.parametrize(
     ("source", "family", "case"),
-    [_case(source, family, case) for source, family in SOURCES for case in FAMILIES[family][1]],
+    [
+        _case(source, family, case)
+        for source, family in SOURCES
+        for case in FAMILIES[family][1]
+    ],
 )
 def test_parity(source: str, family: str, case: str, dtype: torch.dtype) -> None:
     vertex_error, joint_error = _errors(source, family, case, dtype)
-    assert vertex_error <= ATOL, f"{source} {family}/{case}: vertex max error {vertex_error:.3e}"
-    assert joint_error <= ATOL, f"{source} {family}/{case}: joint max error {joint_error:.3e}"
+    assert vertex_error <= ATOL, (
+        f"{source} {family}/{case}: vertex max error {vertex_error:.3e}"
+    )
+    assert joint_error <= ATOL, (
+        f"{source} {family}/{case}: joint max error {joint_error:.3e}"
+    )
 
 
 @pytest.mark.licensed
 def test_smplx_static_joints_are_approximate() -> None:
     """``stream_joints=False`` keeps the expression-free joints: measured on ``expression_plus_two`` (float64) the
     joint error is 1.17e-3 m and the vertex error 5.8e-10 m."""
-    error = max(_errors("licensed", "smplx", "expression_plus_two", torch.float64, stream_joints=False))
+    error = max(
+        _errors(
+            "licensed",
+            "smplx",
+            "expression_plus_two",
+            torch.float64,
+            stream_joints=False,
+        )
+    )
     assert 1e-5 < error < 2e-3, f"static-joint error {error:.3e}"

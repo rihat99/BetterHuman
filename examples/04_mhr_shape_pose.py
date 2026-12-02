@@ -33,12 +33,23 @@ def main() -> None:
     identity = human.bake(identity=coefficients)
     state = identity.forward(identity.model.q_neutral)
     view = HumanView(state)
-    viewer = Viewer(port=args.port, theme=HUMAN_THEME, ground=False, server=FakeServer() if args.check else None)
-    viewer.add(GroundLayer(height=float(state.vertices[:, 1].min())))  # MHR stands on y = 0
+    viewer = Viewer(
+        port=args.port,
+        theme=HUMAN_THEME,
+        ground=False,
+        server=FakeServer() if args.check else None,
+    )
+    viewer.add(
+        GroundLayer(height=float(state.vertices[:, 1].min()))
+    )  # MHR stands on y = 0
     viewer.add(view, tags="mhr")
 
     def refresh() -> None:
-        view.update(identity.forward(integrate(identity.model, identity.model.q_neutral, tangent)))
+        view.update(
+            identity.forward(
+                integrate(identity.model, identity.model.q_neutral, tangent)
+            )
+        )
 
     def on_identity(value: float, index: int) -> None:
         nonlocal identity

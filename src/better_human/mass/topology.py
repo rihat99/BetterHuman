@@ -51,7 +51,11 @@ class PartTopology:
         :meth:`from_part_ids`, which raises for a part that no face joins.
         """
         first, second, third = part_ids[faces].unbind(dim=-1)
-        return torch.where((first == second) | (first == third), first, torch.where(second == third, second, first))
+        return torch.where(
+            (first == second) | (first == third),
+            first,
+            torch.where(second == third, second, first),
+        )
 
     @classmethod
     def from_closed_faces(
@@ -73,11 +77,17 @@ class PartTopology:
         :raises ~better_robot.exceptions.ArgumentError: for a part with an index outside ``[0, V + J)``, or one that
             is not a closed, consistently wound mesh.
         """
-        num_vertices, num_joints = reference_vertices.shape[0], reference_joints.shape[0]
+        num_vertices, num_joints = (
+            reference_vertices.shape[0],
+            reference_joints.shape[0],
+        )
         for part, part_faces in closed_faces.items():
             if (
                 part_faces.numel()
-                and not 0 <= int(part_faces.min()) <= int(part_faces.max()) < num_vertices + num_joints
+                and not 0
+                <= int(part_faces.min())
+                <= int(part_faces.max())
+                < num_vertices + num_joints
             ):
                 raise ArgumentError(
                     f"closed part {part} indexes outside [0, {num_vertices + num_joints}) = [vertices; joints]; "
@@ -93,19 +103,29 @@ class PartTopology:
             cap_ids = references[references >= num_vertices] - num_vertices
             local = global_faces.new_full((num_vertices + num_joints,), -1)
             local[mesh_ids] = torch.arange(mesh_ids.numel(), device=global_faces.device)
-            local[num_vertices + cap_ids] = mesh_ids.numel() + torch.arange(cap_ids.numel(), device=global_faces.device)
-            reference_mesh = torch.cat((reference_vertices[mesh_ids], reference_joints[cap_ids]), dim=0)
+            local[num_vertices + cap_ids] = mesh_ids.numel() + torch.arange(
+                cap_ids.numel(), device=global_faces.device
+            )
+            reference_mesh = torch.cat(
+                (reference_vertices[mesh_ids], reference_joints[cap_ids]), dim=0
+            )
             oriented = orient_faces_by_component(reference_mesh, local[global_faces])
             if not _is_closed(oriented.tolist()):
-                raise ArgumentError(f"closed part {part} is not a closed, consistently wound mesh; pass closed parts")
+                raise ArgumentError(
+                    f"closed part {part} is not a closed, consistently wound mesh; pass closed parts"
+                )
             vertex_tables.append(mesh_ids)
             cap_tables.append(cap_ids)
             face_tables.append(oriented)
         no_centroids: tuple[tuple[torch.Tensor, ...], ...] = ((),) * len(face_tables)
-        return cls(tuple(vertex_tables), tuple(cap_tables), no_centroids, tuple(face_tables))
+        return cls(
+            tuple(vertex_tables), tuple(cap_tables), no_centroids, tuple(face_tables)
+        )
 
     @classmethod
-    def from_part_ids(cls, faces: torch.Tensor, part_ids: torch.Tensor, *, num_parts: int) -> PartTopology:
+    def from_part_ids(
+        cls, faces: torch.Tensor, part_ids: torch.Tensor, *, num_parts: int
+    ) -> PartTopology:
         """The topology of a vertex labelling ``part_ids (V,)`` on the mesh ``faces (F, 3)``.
 
         A face joins the part held by at least two of its vertices, else its first vertex's. A part's open boundary
@@ -125,22 +145,35 @@ class PartTopology:
         faces_cpu = faces.detach().cpu().tolist()
         face_parts_cpu = face_parts.detach().cpu().tolist()
         edge_parts = {
-            edge: owner for face, owner in zip(faces_cpu, face_parts_cpu, strict=True) for edge in _edges(face)
+            edge: owner
+            for face, owner in zip(faces_cpu, face_parts_cpu, strict=True)
+            for edge in _edges(face)
         }
         vertex_tables: list[torch.Tensor] = []
         centroid_tables: list[tuple[torch.Tensor, ...]] = []
         face_tables: list[torch.Tensor] = []
         for part in range(num_parts):
-            surface = [tuple(face) for face, owner in zip(faces_cpu, face_parts_cpu, strict=True) if owner == part]
+            surface = [
+                tuple(face)
+                for face, owner in zip(faces_cpu, face_parts_cpu, strict=True)
+                if owner == part
+            ]
             if not surface:
-                raise ArgumentError(f"part {part} owns no surface faces; every part needs at least one face")
+                raise ArgumentError(
+                    f"part {part} owns no surface faces; every part needs at least one face"
+                )
             edge_counts = Counter(edge for face in surface for edge in _edges(face))
-            if any(len(set(face)) < 3 for face in surface) or max(edge_counts.values()) > 1:
+            if (
+                any(len(set(face)) < 3 for face in surface)
+                or max(edge_counts.values()) > 1
+            ):
                 raise ArgumentError(
                     f"part {part}'s faces are not a consistently wound manifold surface (a degenerate face, or an edge "
                     "used twice in one direction), so its boundary cannot be closed; pass a consistently wound mesh"
                 )
-            used_vertices = tuple(sorted({vertex for face in surface for vertex in face}))
+            used_vertices = tuple(
+                sorted({vertex for face in surface for vertex in face})
+            )
             local_index = {vertex: index for index, vertex in enumerate(used_vertices)}
             local_faces = [[local_index[vertex] for vertex in face] for face in surface]
             centroids: list[tuple[int, ...]] = []
@@ -153,28 +186,55 @@ class PartTopology:
                     local_faces.append([local_index[end], local_index[start], center])
 
             for loop in _boundary_loops(surface):
-                neighbours = [edge_parts.get((end, start)) for start, end in zip(loop, (*loop[1:], loop[0]))]
+                neighbours = [
+                    edge_parts.get((end, start))
+                    for start, end in zip(loop, (*loop[1:], loop[0]))
+                ]
                 if len(set(neighbours)) == 1:
                     cap(loop, loop)
                     continue
-                junctions = [index for index in range(len(loop)) if neighbours[index] != neighbours[index - 1]]
+                junctions = [
+                    index
+                    for index in range(len(loop))
+                    if neighbours[index] != neighbours[index - 1]
+                ]
                 ring = loop + loop
-                for start, end in zip(junctions, (*junctions[1:], junctions[0] + len(loop)), strict=True):
+                for start, end in zip(
+                    junctions, (*junctions[1:], junctions[0] + len(loop)), strict=True
+                ):
                     run = ring[start : end + 1]
-                    if len(run) > 2:  # a one-edge run is its own chord: the junction cap closes it
-                        cap(run, run)  # the run and its chord back from the end junction to the start junction
+                    if (
+                        len(run) > 2
+                    ):  # a one-edge run is its own chord: the junction cap closes it
+                        cap(
+                            run, run
+                        )  # the run and its chord back from the end junction to the start junction
                 if len(junctions) > 2:
                     corners = tuple(loop[index] for index in junctions)
                     cap(corners, corners)
             if not _is_closed(local_faces):
-                raise ArgumentError(f"part {part} does not close into a consistently wound mesh")
-            vertex_tables.append(torch.tensor(used_vertices, dtype=torch.long, device=faces.device))
-            centroid_tables.append(
-                tuple(torch.tensor(vertices, dtype=torch.long, device=faces.device) for vertices in centroids)
+                raise ArgumentError(
+                    f"part {part} does not close into a consistently wound mesh"
+                )
+            vertex_tables.append(
+                torch.tensor(used_vertices, dtype=torch.long, device=faces.device)
             )
-            face_tables.append(torch.tensor(local_faces, dtype=torch.long, device=faces.device))
-        no_caps = tuple(torch.empty(0, dtype=torch.long, device=faces.device) for _ in range(num_parts))
-        return cls(tuple(vertex_tables), no_caps, tuple(centroid_tables), tuple(face_tables))
+            centroid_tables.append(
+                tuple(
+                    torch.tensor(vertices, dtype=torch.long, device=faces.device)
+                    for vertices in centroids
+                )
+            )
+            face_tables.append(
+                torch.tensor(local_faces, dtype=torch.long, device=faces.device)
+            )
+        no_caps = tuple(
+            torch.empty(0, dtype=torch.long, device=faces.device)
+            for _ in range(num_parts)
+        )
+        return cls(
+            tuple(vertex_tables), no_caps, tuple(centroid_tables), tuple(face_tables)
+        )
 
     def meshes(
         self, vertices: torch.Tensor, joints: torch.Tensor | None = None
@@ -187,17 +247,29 @@ class PartTopology:
         """
         meshes: list[tuple[torch.Tensor, torch.Tensor]] = []
         for vertex_ids, cap_ids, centroid_ids, faces in zip(
-            self.vertex_ids, self.cap_joint_ids, self.cap_centroid_ids, self.faces, strict=True
+            self.vertex_ids,
+            self.cap_joint_ids,
+            self.cap_centroid_ids,
+            self.faces,
+            strict=True,
         ):
             part = vertices.index_select(-2, vertex_ids.to(device=vertices.device))
             if cap_ids.numel():
                 if joints is None:
-                    raise ArgumentError("PartTopology.meshes: authored joint caps need joints=(..., J, 3)")
-                part = torch.cat((part, joints.index_select(-2, cap_ids.to(device=vertices.device))), dim=-2)
+                    raise ArgumentError(
+                        "PartTopology.meshes: authored joint caps need joints=(..., J, 3)"
+                    )
+                part = torch.cat(
+                    (part, joints.index_select(-2, cap_ids.to(device=vertices.device))),
+                    dim=-2,
+                )
             if centroid_ids:
                 centroids = torch.stack(
                     tuple(
-                        vertices.index_select(-2, ids.to(device=vertices.device)).mean(dim=-2) for ids in centroid_ids
+                        vertices.index_select(-2, ids.to(device=vertices.device)).mean(
+                            dim=-2
+                        )
+                        for ids in centroid_ids
                     ),
                     dim=-2,
                 )
@@ -226,25 +298,43 @@ class PartTopology:
         for part, local in enumerate(self.faces):
             mesh, caps = mesh_counts[part], cap_counts[part]
             # Local points [0, mesh) are mesh vertices, [mesh, mesh + caps) cap joints and the rest centroids.
-            cap_shift, centroid_shift = cap_block + cap_start - mesh, centroid_block + centroid_start - mesh - caps
+            cap_shift, centroid_shift = (
+                cap_block + cap_start - mesh,
+                centroid_block + centroid_start - mesh - caps,
+            )
             faces.append(
                 local
-                + torch.where(local < mesh, mesh_start, torch.where(local < mesh + caps, cap_shift, centroid_shift))
+                + torch.where(
+                    local < mesh,
+                    mesh_start,
+                    torch.where(local < mesh + caps, cap_shift, centroid_shift),
+                )
             )
             mesh_start += mesh
             cap_start += caps
             centroid_start += centroid_counts[part]
         centroid_sets = [ids for sets in self.cap_centroid_ids for ids in sets]
         centroid_slots = _labels([ids.shape[0] for ids in centroid_sets], device)
-        point_parts = torch.cat([_labels(counts, device) for counts in (mesh_counts, cap_counts, centroid_counts)])
+        point_parts = torch.cat(
+            [
+                _labels(counts, device)
+                for counts in (mesh_counts, cap_counts, centroid_counts)
+            ]
+        )
         return (
             torch.cat(self.vertex_ids),
             torch.cat(self.cap_joint_ids),
-            torch.cat([torch.empty(0, dtype=torch.long, device=device), *centroid_sets]),
+            torch.cat(
+                [torch.empty(0, dtype=torch.long, device=device), *centroid_sets]
+            ),
             centroid_slots,
-            centroid_slots.new_zeros(len(centroid_sets)).index_add(0, centroid_slots, torch.ones_like(centroid_slots)),
+            centroid_slots.new_zeros(len(centroid_sets)).index_add(
+                0, centroid_slots, torch.ones_like(centroid_slots)
+            ),
             point_parts,
-            point_parts.new_zeros(self.num_parts).index_add(0, point_parts, torch.ones_like(point_parts)),
+            point_parts.new_zeros(self.num_parts).index_add(
+                0, point_parts, torch.ones_like(point_parts)
+            ),
             torch.cat(faces),
             _labels([local.shape[0] for local in self.faces], device),
         )
@@ -254,7 +344,10 @@ def _labels(counts: Sequence[int], device: torch.device) -> torch.Tensor:
     """``(sum(counts),)`` long: ``i`` repeated ``counts[i]`` times, made on ``device`` without a copy from the host."""
     return torch.cat(
         [torch.empty(0, dtype=torch.long, device=device)]
-        + [torch.full((count,), index, dtype=torch.long, device=device) for index, count in enumerate(counts)]
+        + [
+            torch.full((count,), index, dtype=torch.long, device=device)
+            for index, count in enumerate(counts)
+        ]
     )
 
 
@@ -275,7 +368,9 @@ def _is_closed(faces: Sequence[Sequence[int]]) -> bool:
     return all(count == counts[(end, start)] for (start, end), count in counts.items())
 
 
-def _boundary_loops(part_faces: list[tuple[int, int, int]]) -> tuple[tuple[int, ...], ...]:
+def _boundary_loops(
+    part_faces: list[tuple[int, int, int]],
+) -> tuple[tuple[int, ...], ...]:
     """A part's boundary as simple oriented vertex loops (edge ``loop[i] -> loop[i + 1]`` is a boundary half-edge).
 
     A boundary half-edge lies on an undirected edge incident to one face. Its successor is found by walking the
@@ -287,10 +382,14 @@ def _boundary_loops(part_faces: list[tuple[int, int, int]]) -> tuple[tuple[int, 
     for face_index, face in enumerate(part_faces):
         for edge_index, (start, end) in enumerate(_edges(face)):
             key = (min(start, end), max(start, end))
-            edge_occurrences.setdefault(key, []).append((face_index, edge_index, start, end))
+            edge_occurrences.setdefault(key, []).append(
+                (face_index, edge_index, start, end)
+            )
 
     boundary_edges = {
-        (occurrences[0][0], occurrences[0][1]) for occurrences in edge_occurrences.values() if len(occurrences) == 1
+        (occurrences[0][0], occurrences[0][1])
+        for occurrences in edge_occurrences.values()
+        if len(occurrences) == 1
     }
     if not boundary_edges:
         return ()
@@ -302,7 +401,11 @@ def _boundary_loops(part_faces: list[tuple[int, int, int]]) -> tuple[tuple[int, 
             face = part_faces[current_face]
             start, end = face[current_edge], face[(current_edge + 1) % 3]
             occurrences = edge_occurrences[(min(start, end), max(start, end))]
-            other = next(occurrence for occurrence in occurrences if (occurrence[0], occurrence[1]) != current)
+            other = next(
+                occurrence
+                for occurrence in occurrences
+                if (occurrence[0], occurrence[1]) != current
+            )
             current = (other[0], (other[1] + 1) % 3)
         return current
 

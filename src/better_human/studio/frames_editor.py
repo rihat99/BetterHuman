@@ -55,25 +55,45 @@ class FramesEditor:
             on_change=locked(lambda value: self.set_adding(bool(value))),
         )
         self.frame_dropdown = sidebar.dropdown(
-            "Frames", "Frame", options=self._names(), value=self._names()[0], on_change=locked(self.select_frame)
+            "Frames",
+            "Frame",
+            options=self._names(),
+            value=self._names()[0],
+            on_change=locked(self.select_frame),
         )
         with sidebar.section("Frames"):
             self.rename_text = gui.add_text("Name", initial_value="")
         sidebar.button(
-            "Frames", "Rename", on_click=locked(lambda _=None: self.rename(self.active, self.rename_text.value))
+            "Frames",
+            "Rename",
+            on_click=locked(
+                lambda _=None: self.rename(self.active, self.rename_text.value)
+            ),
         )
         self.joint_dropdown = sidebar.dropdown(
             "Frames", "Parent joint", options=self._joints(), value=_DEFAULT_JOINT,
             on_change=locked(lambda joint: self.set_joint(self.active, joint)),
         )  # fmt: skip
-        sidebar.button("Frames", "Delete", on_click=locked(lambda _=None: self.delete(self.active)))
+        sidebar.button(
+            "Frames", "Delete", on_click=locked(lambda _=None: self.delete(self.active))
+        )
         with sidebar.section("Frames"):
             self.saved = gui.add_dropdown("Saved", options=self._saved_options())
-        sidebar.button("Frames", "Load frames", on_click=locked(lambda _=None: self.load(self.saved.value)))
+        sidebar.button(
+            "Frames",
+            "Load frames",
+            on_click=locked(lambda _=None: self.load(self.saved.value)),
+        )
         with sidebar.section("Frames"):
             self.save_name = gui.add_text("Save as", initial_value="frames")
-        sidebar.button("Frames", "Save frames", on_click=locked(lambda _=None: self.save(self.save_name.value)))
-        sidebar.button("Frames", "Export as config", on_click=locked(lambda _=None: self.export()))
+        sidebar.button(
+            "Frames",
+            "Save frames",
+            on_click=locked(lambda _=None: self.save(self.save_name.value)),
+        )
+        sidebar.button(
+            "Frames", "Export as config", on_click=locked(lambda _=None: self.export())
+        )
         with sidebar.section("Frames"):
             self.export_box = gui.add_markdown("")
 
@@ -81,7 +101,9 @@ class FramesEditor:
         return (_DEFAULT_JOINT, *self.session.body.spec.joint_names)
 
     def _saved_options(self) -> tuple[str, ...]:
-        return tuple(persistence.list_saved(self.studio.paths.frame_dir(self.session.model_key))) or ("(none)",)
+        return tuple(
+            persistence.list_saved(self.studio.paths.frame_dir(self.session.model_key))
+        ) or ("(none)",)
 
     def _names(self) -> tuple[str, ...]:
         return tuple(self.session.frame_set) or ("(none)",)
@@ -120,7 +142,11 @@ class FramesEditor:
         sidebar = self.studio.sidebar
         sidebar.set_value("Frames", "Frame", value=name)
         self.rename_text.value = name
-        joint = _DEFAULT_JOINT if entry.joint is None else self.session.body.spec.joint_names[entry.joint]
+        joint = (
+            _DEFAULT_JOINT
+            if entry.joint is None
+            else self.session.body.spec.joint_names[entry.joint]
+        )
         sidebar.set_value("Frames", "Parent joint", value=joint)
         self.studio.layers.set_edit_vertices([entry.vertex])
         self.on_status(f"frame {name!r}: vertex {entry.vertex}, joint {joint}")
@@ -131,46 +157,70 @@ class FramesEditor:
         if old is None or not new or new in self.session.frame_set:
             self.on_status(f"cannot rename {old!r} to {new!r}")
             return
-        self.session.set_frame_set({(new if key == old else key): v for key, v in self.session.frame_set.items()})
+        self.session.set_frame_set(
+            {
+                (new if key == old else key): v
+                for key, v in self.session.frame_set.items()
+            }
+        )
         self.select_frame(new)
 
     def set_joint(self, name: str | None, joint_name: str) -> None:
         """Override the parent joint of ``name``; the default entry restores the skinning argmax."""
         if name is None:
             return
-        joint = None if joint_name == _DEFAULT_JOINT else self.session.body.spec.joint_names.index(joint_name)
+        joint = (
+            None
+            if joint_name == _DEFAULT_JOINT
+            else self.session.body.spec.joint_names.index(joint_name)
+        )
         self.session.set_frame_joint(name, joint)
 
     def delete(self, name: str | None) -> None:
         """Remove a frame."""
         if name is None or name not in self.session.frame_set:
             return
-        self.session.set_frame_set({key: v for key, v in self.session.frame_set.items() if key != name})
+        self.session.set_frame_set(
+            {key: v for key, v in self.session.frame_set.items() if key != name}
+        )
         self.active = None
         self.studio.layers.set_edit_vertices([])
         self.refresh()
 
     def save(self, name: str) -> None:
         """Write the frame set to ``<data>/frames/<model_key>/<name>.json``; ``name`` is one file name."""
-        path = persistence.saved_path(self.studio.paths.frame_dir(self.session.model_key), name)
+        path = persistence.saved_path(
+            self.studio.paths.frame_dir(self.session.model_key), name
+        )
         path.parent.mkdir(parents=True, exist_ok=True)
-        write_frame_set(path, contact_frames(self.session.frame_set, self.session.body.spec.joint_names))
+        write_frame_set(
+            path,
+            contact_frames(self.session.frame_set, self.session.body.spec.joint_names),
+        )
         self.saved.options = self._saved_options()
         self.saved.value = name
         self.on_status(f"saved frames {path}")
 
     def load(self, name: str) -> None:
         """Load a saved frame set by name."""
-        path = persistence.saved_path(self.studio.paths.frame_dir(self.session.model_key), name)
+        path = persistence.saved_path(
+            self.studio.paths.frame_dir(self.session.model_key), name
+        )
         if not path.exists():
             self.on_status(f"no saved frame set {name!r}")
             return
         raw = read_frame_set(path)
         persistence.check_vertex_ids(
-            (vertex for vertex, _ in raw.values()), self.session.vertices.shape[0], source=str(path)
+            (vertex for vertex, _ in raw.values()),
+            self.session.vertices.shape[0],
+            source=str(path),
         )
         names = self.session.body.spec.joint_names
-        unknown = [joint for _, joint in raw.values() if joint is not None and joint not in names]
+        unknown = [
+            joint
+            for _, joint in raw.values()
+            if joint is not None and joint not in names
+        ]
         if unknown:
             raise UnknownNameError(f"parent joint in {path}", unknown[0], valid=names)
         self.session.set_frame_set(

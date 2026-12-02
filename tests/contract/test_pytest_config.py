@@ -24,10 +24,16 @@ def ini() -> dict:
 
 def test_strict_options(ini: dict) -> None:
     fix = "restore it in pyproject.toml's [tool.pytest.ini_options] (strict pytest)"
-    assert {"--strict-markers", "--strict-config"} <= set(ini["addopts"]), f"addopts lacks a --strict-* flag; {fix}"
+    assert {"--strict-markers", "--strict-config"} <= set(ini["addopts"]), (
+        f"addopts lacks a --strict-* flag; {fix}"
+    )
     assert ini["xfail_strict"] is True, f"xfail_strict is not true; {fix}"
-    assert ini["empty_parameter_set_mark"] == "fail_at_collect", f"empty parameter sets do not fail; {fix}"
-    assert ini["filterwarnings"][0] == "error", f'filterwarnings does not start with "error"; {fix}'
+    assert ini["empty_parameter_set_mark"] == "fail_at_collect", (
+        f"empty parameter sets do not fail; {fix}"
+    )
+    assert ini["filterwarnings"][0] == "error", (
+        f'filterwarnings does not start with "error"; {fix}'
+    )
 
 
 def test_markers_are_the_tier_selectors(ini: dict) -> None:
@@ -40,7 +46,11 @@ def test_markers_are_the_tier_selectors(ini: dict) -> None:
 
 def test_each_later_warning_filter_names_its_warning_and_reason() -> None:
     """A filter after ``error`` has an action, a message and a category other than ``Warning``, under a comment."""
-    block = re.search(r"^filterwarnings = \[\n(.*?)^\]", PYPROJECT.read_text(), re.MULTILINE | re.DOTALL)
+    block = re.search(
+        r"^filterwarnings = \[\n(.*?)^\]",
+        PYPROJECT.read_text(),
+        re.MULTILINE | re.DOTALL,
+    )
     lines = [line.strip() for line in block[1].splitlines() if line.strip()]
     problems = []
     filters = [index for index, line in enumerate(lines) if not line.startswith("#")]
@@ -48,7 +58,9 @@ def test_each_later_warning_filter_names_its_warning_and_reason() -> None:
         line = lines[index]
         fields = line.rstrip(",").strip('"').split(":")
         if len(fields) < 3 or not fields[1] or fields[2] in ("", "Warning"):
-            problems.append(f"{line}: name the message and a category narrower than Warning")
+            problems.append(
+                f"{line}: name the message and a category narrower than Warning"
+            )
         previous = index - 1
         while previous > filters[0] and not lines[previous].startswith("#"):
             previous -= 1

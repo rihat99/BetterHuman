@@ -23,7 +23,9 @@ DEFAULT_PCA = 6
 def _parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("model_path", type=Path, help="Neutral SMPL-X .npz")
-    parser.add_argument("output_dir", type=Path, help="Directory for per-case .npz files")
+    parser.add_argument(
+        "output_dir", type=Path, help="Directory for per-case .npz files"
+    )
     return parser.parse_args()
 
 
@@ -42,10 +44,14 @@ def _asset_sha256(directory: Path, names: tuple[str, ...]) -> str:
     return hashlib.sha256("".join(lines).encode()).hexdigest()
 
 
-def _axis_angles(generator: torch.Generator, count: int, maximum: float = 1.5) -> torch.Tensor:
+def _axis_angles(
+    generator: torch.Generator, count: int, maximum: float = 1.5
+) -> torch.Tensor:
     directions = torch.randn(count, 3, generator=generator, dtype=torch.float64)
     directions = directions / directions.norm(dim=-1, keepdim=True)
-    magnitudes = torch.rand(count, 1, generator=generator, dtype=torch.float64) * maximum
+    magnitudes = (
+        torch.rand(count, 1, generator=generator, dtype=torch.float64) * maximum
+    )
     return directions * magnitudes
 
 
@@ -104,41 +110,79 @@ def _case_grid() -> dict[str, dict[str, Any]]:
     cases["beta_minus_two"]["betas"].fill_(-2.0)
     cases["expression_plus_two"]["expression"].fill_(2.0)
     cases["expression_minus_two"]["expression"].fill_(-2.0)
-    cases["reduced_shape_expression"]["betas"] = torch.linspace(-1.0, 1.0, 5, dtype=torch.float64)
-    cases["reduced_shape_expression"]["expression"] = torch.tensor([0.5, -0.25, 0.75], dtype=torch.float64)
+    cases["reduced_shape_expression"]["betas"] = torch.linspace(
+        -1.0, 1.0, 5, dtype=torch.float64
+    )
+    cases["reduced_shape_expression"]["expression"] = torch.tensor(
+        [0.5, -0.25, 0.75], dtype=torch.float64
+    )
     cases["jaw"]["jaw_pose"] = torch.tensor([0.4, -0.2, 0.1], dtype=torch.float64)
-    cases["left_eye"]["leye_pose"] = torch.tensor([0.2, 0.1, -0.15], dtype=torch.float64)
-    cases["right_eye"]["reye_pose"] = torch.tensor([-0.1, 0.2, 0.15], dtype=torch.float64)
+    cases["left_eye"]["leye_pose"] = torch.tensor(
+        [0.2, 0.1, -0.15], dtype=torch.float64
+    )
+    cases["right_eye"]["reye_pose"] = torch.tensor(
+        [-0.1, 0.2, 0.15], dtype=torch.float64
+    )
     cases["face_all"]["jaw_pose"] = _axis_angles(generator, 1)[0]
     cases["face_all"]["leye_pose"] = _axis_angles(generator, 1, 0.4)[0]
     cases["face_all"]["reye_pose"] = _axis_angles(generator, 1, 0.4)[0]
-    cases["face_all"]["expression"] = torch.linspace(-1.0, 1.0, DEFAULT_EXPRESSION, dtype=torch.float64)
-    cases["pca_left"]["left_hand_pose"] = torch.linspace(-0.7, 0.7, DEFAULT_PCA, dtype=torch.float64)
-    cases["pca_right"]["right_hand_pose"] = torch.linspace(0.6, -0.6, DEFAULT_PCA, dtype=torch.float64)
-    cases["pca_both"]["left_hand_pose"] = torch.randn(DEFAULT_PCA, generator=generator, dtype=torch.float64)
-    cases["pca_both"]["right_hand_pose"] = torch.randn(DEFAULT_PCA, generator=generator, dtype=torch.float64)
-    cases["pca_twelve"]["left_hand_pose"] = torch.randn(12, generator=generator, dtype=torch.float64) * 0.4
-    cases["pca_twelve"]["right_hand_pose"] = torch.randn(12, generator=generator, dtype=torch.float64) * 0.4
+    cases["face_all"]["expression"] = torch.linspace(
+        -1.0, 1.0, DEFAULT_EXPRESSION, dtype=torch.float64
+    )
+    cases["pca_left"]["left_hand_pose"] = torch.linspace(
+        -0.7, 0.7, DEFAULT_PCA, dtype=torch.float64
+    )
+    cases["pca_right"]["right_hand_pose"] = torch.linspace(
+        0.6, -0.6, DEFAULT_PCA, dtype=torch.float64
+    )
+    cases["pca_both"]["left_hand_pose"] = torch.randn(
+        DEFAULT_PCA, generator=generator, dtype=torch.float64
+    )
+    cases["pca_both"]["right_hand_pose"] = torch.randn(
+        DEFAULT_PCA, generator=generator, dtype=torch.float64
+    )
+    cases["pca_twelve"]["left_hand_pose"] = (
+        torch.randn(12, generator=generator, dtype=torch.float64) * 0.4
+    )
+    cases["pca_twelve"]["right_hand_pose"] = (
+        torch.randn(12, generator=generator, dtype=torch.float64) * 0.4
+    )
     cases["full_left"]["left_hand_pose"] = _axis_angles(generator, 15).flatten()
     cases["full_right"]["right_hand_pose"] = _axis_angles(generator, 15).flatten()
     cases["full_both"]["left_hand_pose"] = _axis_angles(generator, 15).flatten()
     cases["full_both"]["right_hand_pose"] = _axis_angles(generator, 15).flatten()
-    cases["root_wart"]["betas"] = torch.linspace(-1.5, 1.5, DEFAULT_BETAS, dtype=torch.float64)
-    cases["root_wart"]["global_orient"] = torch.tensor([0.8, -0.6, 0.4], dtype=torch.float64)
+    cases["root_wart"]["betas"] = torch.linspace(
+        -1.5, 1.5, DEFAULT_BETAS, dtype=torch.float64
+    )
+    cases["root_wart"]["global_orient"] = torch.tensor(
+        [0.8, -0.6, 0.4], dtype=torch.float64
+    )
     cases["root_wart"]["transl"] = torch.tensor([1.25, -0.75, 0.5], dtype=torch.float64)
 
     for index in range(RANDOM_CASES):
         num_pca_comps = DEFAULT_PCA if index % 2 == 0 else None
         case = _zero_case(flat_hand_mean=index % 3 == 0, num_pca_comps=num_pca_comps)
         axes = _axis_angles(generator, 25)
-        case["betas"] = torch.randn(DEFAULT_BETAS, generator=generator, dtype=torch.float64).clamp(-2.0, 2.0)
-        case["expression"] = torch.randn(DEFAULT_EXPRESSION, generator=generator, dtype=torch.float64).clamp(-2.0, 2.0)
+        case["betas"] = torch.randn(
+            DEFAULT_BETAS, generator=generator, dtype=torch.float64
+        ).clamp(-2.0, 2.0)
+        case["expression"] = torch.randn(
+            DEFAULT_EXPRESSION, generator=generator, dtype=torch.float64
+        ).clamp(-2.0, 2.0)
         case["global_orient"] = axes[0]
         case["body_pose"] = axes[1:22].flatten()
-        case["jaw_pose"], case["leye_pose"], case["reye_pose"] = axes[22], axes[23], axes[24]
+        case["jaw_pose"], case["leye_pose"], case["reye_pose"] = (
+            axes[22],
+            axes[23],
+            axes[24],
+        )
         hand_width = DEFAULT_PCA if num_pca_comps is not None else 45
-        case["left_hand_pose"] = torch.randn(hand_width, generator=generator, dtype=torch.float64) * 0.35
-        case["right_hand_pose"] = torch.randn(hand_width, generator=generator, dtype=torch.float64) * 0.35
+        case["left_hand_pose"] = (
+            torch.randn(hand_width, generator=generator, dtype=torch.float64) * 0.35
+        )
+        case["right_hand_pose"] = (
+            torch.randn(hand_width, generator=generator, dtype=torch.float64) * 0.35
+        )
         case["transl"] = torch.randn(3, generator=generator, dtype=torch.float64) * 0.25
         cases[f"random_{index:02d}"] = case
     return cases
@@ -207,7 +251,9 @@ def main() -> None:
             num_betas=np.int64(case["num_betas"]),
             num_expression=np.int64(case["num_expression"]),
             flat_hand_mean=np.bool_(case["flat_hand_mean"]),
-            num_pca_comps=np.int64(-1 if case["num_pca_comps"] is None else case["num_pca_comps"]),
+            num_pca_comps=np.int64(
+                -1 if case["num_pca_comps"] is None else case["num_pca_comps"]
+            ),
             betas=case["betas"].numpy(),
             expression=case["expression"].numpy(),
             global_orient=case["global_orient"].numpy(),

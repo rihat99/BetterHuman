@@ -19,12 +19,25 @@ from better_human.core.spec import FamilySpec, Landmarks, LinearCorrective, Part
 from better_human.io import FormatError, weight_path
 from better_human.io.load import load_model_npz
 from better_human.io.mass_data import shipped_density_tables, shipped_segmentation
-from better_human.io.schema import FLAME_SCHEMA, MANO_SCHEMA, SMPL_SCHEMA, SMPLH_SCHEMA, SMPLX_SCHEMA
+from better_human.io.schema import (
+    FLAME_SCHEMA,
+    MANO_SCHEMA,
+    SMPL_SCHEMA,
+    SMPLH_SCHEMA,
+    SMPLX_SCHEMA,
+)
 from better_human.mass import segment_vertices
 
 from . import _tables
 from ._checks import check_flags
-from .classic import FLAMEClassic, MANOClassic, SMPLClassic, SMPLFamilyFormat, SMPLHClassic, SMPLXClassic
+from .classic import (
+    FLAMEClassic,
+    MANOClassic,
+    SMPLClassic,
+    SMPLFamilyFormat,
+    SMPLHClassic,
+    SMPLXClassic,
+)
 from .regressed_rig import RegressedRig, _JointData, _reduce_joints
 
 SMPLX_SHAPE_DIM, SMPLX_EXPRESSION_DIM = 300, 100
@@ -32,7 +45,9 @@ FLAME_SHAPE_DIM, FLAME_EXPRESSION_DIM = 300, 100
 HAND_DIM = 45
 
 
-def _gender(gender: str, choices: tuple[str, ...] = ("female", "male", "neutral")) -> str:
+def _gender(
+    gender: str, choices: tuple[str, ...] = ("female", "male", "neutral")
+) -> str:
     normalized = gender.lower()
     if normalized not in choices:
         raise UnknownNameError("gender", gender, valid=list(choices))
@@ -40,12 +55,19 @@ def _gender(gender: str, choices: tuple[str, ...] = ("female", "male", "neutral"
 
 
 def _check_width(name: str, value: int, limit: int) -> int:
-    if not isinstance(value, int) or isinstance(value, bool) or value < 1 or value > limit:
+    if (
+        not isinstance(value, int)
+        or isinstance(value, bool)
+        or value < 1
+        or value > limit
+    ):
         raise ArgumentError(f"{name} must be an int in [1, {limit}], got {value!r}")
     return value
 
 
-def _pose_fields(table: _tables.FamilyTable, *counts: tuple[str, int]) -> dict[str, tuple[str, ...]]:
+def _pose_fields(
+    table: _tables.FamilyTable, *counts: tuple[str, int]
+) -> dict[str, tuple[str, ...]]:
     """Each classic pose field's native joints from ``(field, joint count)`` pairs in native order after the root."""
     fields, start = {}, 1
     for name, count in counts:
@@ -62,7 +84,9 @@ def _parents_from_kintree(kintree_table: torch.Tensor) -> tuple[int, ...]:
     for column in range(1, len(joint_ids)):
         parent_id = int(kintree_table[0, column])
         if parent_id not in columns_by_id:
-            raise FormatError(f"kintree parent id {parent_id} for joint column {column} does not exist")
+            raise FormatError(
+                f"kintree parent id {parent_id} for joint column {column} does not exist"
+            )
         parents.append(columns_by_id[parent_id])
     return tuple(parents)
 
@@ -112,7 +136,9 @@ def _load_family(
                 f"num_{name}={width} exceeds the {available} {name} columns of {path}; pass at most that"
             )
         # A copy: a view would keep every column of the file alive (SMPL-X: 400 of them) in the spec.
-        bases[name] = shapedirs[..., start : start + width].to(device=device, dtype=dtype, copy=True)
+        bases[name] = shapedirs[..., start : start + width].to(
+            device=device, dtype=dtype, copy=True
+        )
     posedirs = arrays["posedirs"].to(torch.float64)
     weights, indices = top_k_skin(arrays["weights"].to(torch.float64))
     closed_faces = None
@@ -132,7 +158,9 @@ def _load_family(
             Parts(
                 segment_vertices(weights, indices),
                 tuple(range(joint_count)),
-                tuple(category.format(side=side) for category in table.density_categories),
+                tuple(
+                    category.format(side=side) for category in table.density_categories
+                ),
                 density_tables,
                 closed_faces,
             ),
@@ -141,7 +169,9 @@ def _load_family(
     )
     landmarks = None
     if table.keypoint_vertex_ids:
-        landmarks = Landmarks(table.keypoint_names, torch.tensor(table.keypoint_vertex_ids, device=device))
+        landmarks = Landmarks(
+            table.keypoint_names, torch.tensor(table.keypoint_vertex_ids, device=device)
+        )
     return FamilySpec(
         name=table.name,
         template_vertices=arrays["v_template"].to(device=device, dtype=dtype),
@@ -175,13 +205,19 @@ def smpl(
     """SMPL (24 joints, 6890 vertices)."""
     check_dtype(dtype)
     gender = _gender(gender)
-    path = weight_path(_tables.SMPL.folder, _tables.SMPL.file_pattern.format(gender=gender.upper()), path=path)
+    path = weight_path(
+        _tables.SMPL.folder,
+        _tables.SMPL.file_pattern.format(gender=gender.upper()),
+        path=path,
+    )
     return _load_family(
         _tables.SMPL,
         path,
         load_model_npz(path, SMPL_SCHEMA),
         identity={"betas": _check_width("num_betas", num_betas, 300)},
-        classic=SMPLFamilyFormat(SMPLClassic, _pose_fields(_tables.SMPL, ("body_pose", 23))),
+        classic=SMPLFamilyFormat(
+            SMPLClassic, _pose_fields(_tables.SMPL, ("body_pose", 23))
+        ),
         dtype=dtype,
         device=device,
     )
@@ -201,8 +237,17 @@ def smplh(
     check_dtype(dtype)
     gender = _gender(gender)
     table = _tables.SMPLH
-    path = weight_path(table.folder, table.file_pattern.format(gender_lower=gender), path=path)
-    drop = () if hands else tuple(table.joint_names[j] for j in (*table.left_hand_joints, *table.right_hand_joints))
+    path = weight_path(
+        table.folder, table.file_pattern.format(gender_lower=gender), path=path
+    )
+    drop = (
+        ()
+        if hands
+        else tuple(
+            table.joint_names[j]
+            for j in (*table.left_hand_joints, *table.right_hand_joints)
+        )
+    )
     return _load_family(
         table,
         path,
@@ -211,7 +256,12 @@ def smplh(
         drop=drop,
         classic=SMPLFamilyFormat(
             SMPLHClassic,
-            _pose_fields(table, ("body_pose", 21), ("left_hand_pose", 15), ("right_hand_pose", 15)),
+            _pose_fields(
+                table,
+                ("body_pose", 21),
+                ("left_hand_pose", 15),
+                ("right_hand_pose", 15),
+            ),
         ),
         dtype=dtype,
         device=device,
@@ -242,7 +292,9 @@ def smplx(
     if num_pca_comps is not None:
         _check_width("num_pca_comps", num_pca_comps, HAND_DIM)
     table = _tables.SMPLX
-    path = weight_path(table.folder, table.file_pattern.format(gender=gender.upper()), path=path)
+    path = weight_path(
+        table.folder, table.file_pattern.format(gender=gender.upper()), path=path
+    )
     arrays = load_model_npz(path, SMPLX_SCHEMA)
 
     def floats(name: str) -> torch.Tensor:
@@ -262,17 +314,33 @@ def smplx(
         ),
         hand_means={}
         if flat_hand_mean
-        else {name: floats(f"hands_mean{suffix}") for name, suffix in hand_fields.items()},
+        else {
+            name: floats(f"hands_mean{suffix}") for name, suffix in hand_fields.items()
+        },
         hand_components={}
         if num_pca_comps is None
-        else {name: floats(f"hands_components{suffix}")[:num_pca_comps] for name, suffix in hand_fields.items()},
+        else {
+            name: floats(f"hands_components{suffix}")[:num_pca_comps]
+            for name, suffix in hand_fields.items()
+        },
     )
     drop = []
     if not face:
         drop += [table.joint_names[j] for j in table.face_joints]
     if not hands:
-        drop += [table.joint_names[j] for j in (*table.left_hand_joints, *table.right_hand_joints)]
-    streams = {"expression": _check_width("num_expression", num_expression, SMPLX_EXPRESSION_DIM)} if face else {}
+        drop += [
+            table.joint_names[j]
+            for j in (*table.left_hand_joints, *table.right_hand_joints)
+        ]
+    streams = (
+        {
+            "expression": _check_width(
+                "num_expression", num_expression, SMPLX_EXPRESSION_DIM
+            )
+        }
+        if face
+        else {}
+    )
     return _load_family(
         table,
         path,
@@ -281,7 +349,9 @@ def smplx(
         streams=streams,
         columns={
             "betas": slice(0, SMPLX_SHAPE_DIM),
-            "expression": slice(SMPLX_SHAPE_DIM, SMPLX_SHAPE_DIM + SMPLX_EXPRESSION_DIM),
+            "expression": slice(
+                SMPLX_SHAPE_DIM, SMPLX_SHAPE_DIM + SMPLX_EXPRESSION_DIM
+            ),
         },
         drop=drop,
         classic=classic,
@@ -312,14 +382,20 @@ def mano(
     if num_pca_comps is not None:
         _check_width("num_pca_comps", num_pca_comps, HAND_DIM)
     table = _tables.MANO
-    path = weight_path(table.folder, table.file_pattern.format(side=side.upper()), path=path)
+    path = weight_path(
+        table.folder, table.file_pattern.format(side=side.upper()), path=path
+    )
     arrays = load_model_npz(path, MANO_SCHEMA)
     components = arrays["hands_components"].to(device=device, dtype=dtype)
     classic = SMPLFamilyFormat(
         MANOClassic,
         _pose_fields(table, ("hand_pose", 15)),
-        hand_means={} if flat_hand_mean else {"hand_pose": arrays["hands_mean"].to(device=device, dtype=dtype)},
-        hand_components={} if num_pca_comps is None else {"hand_pose": components[:num_pca_comps]},
+        hand_means={}
+        if flat_hand_mean
+        else {"hand_pose": arrays["hands_mean"].to(device=device, dtype=dtype)},
+        hand_components={}
+        if num_pca_comps is None
+        else {"hand_pose": components[:num_pca_comps]},
     )
     return _load_family(
         table,
@@ -346,20 +422,34 @@ def flame(
     check_dtype(dtype)
     gender = _gender(gender, ("female", "generic", "male"))
     table = _tables.FLAME
-    path = weight_path(table.folder, table.file_pattern.format(gender=gender), path=path)
+    path = weight_path(
+        table.folder, table.file_pattern.format(gender=gender), path=path
+    )
     return _load_family(
         table,
         path,
         load_model_npz(path, FLAME_SCHEMA),
         identity={"betas": _check_width("num_betas", num_betas, FLAME_SHAPE_DIM)},
-        streams={"expression": _check_width("num_expression", num_expression, FLAME_EXPRESSION_DIM)},
+        streams={
+            "expression": _check_width(
+                "num_expression", num_expression, FLAME_EXPRESSION_DIM
+            )
+        },
         columns={
             "betas": slice(0, FLAME_SHAPE_DIM),
-            "expression": slice(FLAME_SHAPE_DIM, FLAME_SHAPE_DIM + FLAME_EXPRESSION_DIM),
+            "expression": slice(
+                FLAME_SHAPE_DIM, FLAME_SHAPE_DIM + FLAME_EXPRESSION_DIM
+            ),
         },
         classic=SMPLFamilyFormat(
             FLAMEClassic,
-            _pose_fields(table, ("neck_pose", 1), ("jaw_pose", 1), ("leye_pose", 1), ("reye_pose", 1)),
+            _pose_fields(
+                table,
+                ("neck_pose", 1),
+                ("jaw_pose", 1),
+                ("leye_pose", 1),
+                ("reye_pose", 1),
+            ),
         ),
         dtype=dtype,
         device=device,

@@ -13,7 +13,9 @@ from better_human.core import HumanState, Identity
 from better_human.core.rig import gravity
 
 
-def joints(*, target: str, state: str = "state", joint_names: Sequence[str] | None = None) -> TermFn:
+def joints(
+    *, target: str, state: str = "state", joint_names: Sequence[str] | None = None
+) -> TermFn:
     """3D joint error against data ``target (..., J, 3)``, or the ``joint_names`` in that order. Residual ``(..., J * 3)``.
 
     A name the family does not have raises :class:`~better_robot.exceptions.UnknownNameError` on evaluation.
@@ -27,14 +29,18 @@ def joints(*, target: str, state: str = "state", joint_names: Sequence[str] | No
             for name in names:
                 if name not in known:
                     raise UnknownNameError("joint", name, valid=known)
-            ids = torch.tensor([known.index(name) for name in names], device=positions.device)
+            ids = torch.tensor(
+                [known.index(name) for name in names], device=positions.device
+            )
             positions = positions.index_select(-2, ids)
         return (positions - goal).flatten(-2)
 
     return TermFn(fn=residual, reads=(state, target))
 
 
-def points(vertex_ids: Sequence[int] | torch.Tensor, *, target: str, state: str = "state") -> TermFn:
+def points(
+    vertex_ids: Sequence[int] | torch.Tensor, *, target: str, state: str = "state"
+) -> TermFn:
     """Marker fit: posed vertices ``vertex_ids (M,)`` against data ``target (..., M, 3)``. Residual ``(..., M * 3)``.
 
     A stationary contact is the same term with the contact positions as ``target``.
@@ -86,7 +92,10 @@ def reprojection(
         return human.joint_translations if joints else human.landmarks()
 
     def residual(
-        human: HumanState, goal: torch.Tensor, projection: torch.Tensor, *weight: torch.Tensor
+        human: HumanState,
+        goal: torch.Tensor,
+        projection: torch.Tensor,
+        *weight: torch.Tensor,
     ) -> torch.Tensor:
         error = _project(positions(human), projection) - goal
         if weight:
@@ -128,14 +137,26 @@ def ground(
 
     def residual(human: HumanState) -> torch.Tensor:
         positions = human.vertices if ids is None else human.points(ids)
-        normal = -torch.tensor(gravity(human.identity.human.spec.up_axis), dtype=torch.float64) if up is None else fixed
+        normal = (
+            -torch.tensor(
+                gravity(human.identity.human.spec.up_axis), dtype=torch.float64
+            )
+            if up is None
+            else fixed
+        )
         clearance = positions @ (normal / normal.norm()).to(positions) - height
         return clearance.clamp_max(0.0) if hinge else clearance
 
     return TermFn(fn=residual, reads=(state,))
 
 
-def pose_prior(identity: Identity, *, q: str = "q", mean: torch.Tensor | None = None, root: bool = False) -> TermFn:
+def pose_prior(
+    identity: Identity,
+    *,
+    q: str = "q",
+    mean: torch.Tensor | None = None,
+    root: bool = False,
+) -> TermFn:
     """Tangent distance of the joint rotations to ``mean`` (default: the neutral pose). Residual ``(..., nv - 6)``.
 
     A Gaussian prior with unit precision; scale it with the term weight or pre-whiten ``q``.

@@ -64,9 +64,13 @@ PARITY_ATOLS = {
 }
 
 PARITY_CONFIGS = tuple(
-    (lod, dtype, True, True) for dtype in (torch.float32, torch.float64) for lod in range(7)
+    (lod, dtype, True, True)
+    for dtype in (torch.float32, torch.float64)
+    for lod in range(7)
 ) + tuple(
-    config for dtype in (torch.float32, torch.float64) for config in ((1, dtype, False, True), (1, dtype, True, False))
+    config
+    for dtype in (torch.float32, torch.float64)
+    for config in ((1, dtype, False, True), (1, dtype, True, False))
 )
 PARITY_IDS = tuple(
     f"lod{lod}-{str(dtype).removeprefix('torch.')}-"
@@ -79,13 +83,16 @@ PARITY_IDS = tuple(
 @pytest.fixture(scope="module")
 def mhr_goldens() -> dict[int, tuple[Path, ...]]:
     """The golden files of every LOD in the models directory, checked against the expected grid."""
-    files = {lod: tuple(sorted(golden_dir(f"mhr_lod{lod}").glob("*.npz"))) for lod in range(7)}
+    files = {
+        lod: tuple(sorted(golden_dir(f"mhr_lod{lod}").glob("*.npz")))
+        for lod in range(7)
+    }
     assert tuple(len(files[lod]) for lod in range(7)) == EXPECTED_GOLDEN_COUNTS, (
         "The MHR parity grid in the models directory is missing or unexpected"
     )
-    assert all({path.stem for path in files[lod]} == EXPECTED_CASES[lod] for lod in range(7)), (
-        "The MHR parity case names in the models directory are missing or unexpected"
-    )
+    assert all(
+        {path.stem for path in files[lod]} == EXPECTED_CASES[lod] for lod in range(7)
+    ), "The MHR parity case names in the models directory are missing or unexpected"
     return files
 
 
@@ -148,13 +155,19 @@ def test_mhr_parity_grid(
                     assert int(golden["format_version"]) == 1
                     assert int(golden["lod"]) == lod
                     assert str(golden["case_name"]) == golden_path.stem
-                    assert str(golden["oracle"]) == "MHR reference package via pymomentum"
+                    assert (
+                        str(golden["oracle"]) == "MHR reference package via pymomentum"
+                    )
                     assert str(golden["oracle_dtype"]) == "float32"
                     assert str(golden["native_unit"]) == "centimeter"
                     assert str(golden["native_pose_format"]) == "euler_xyz"
-                    assert str(golden["skeleton_state_format"]) == ("translation_xyz_quaternion_xyzw_scale")
+                    assert str(golden["skeleton_state_format"]) == (
+                        "translation_xyz_quaternion_xyzw_scale"
+                    )
                     assert golden["length_scale_to_meters"].dtype == np.float32
-                    assert float(golden["length_scale_to_meters"]) == pytest.approx(0.01)
+                    assert float(golden["length_scale_to_meters"]) == pytest.approx(
+                        0.01
+                    )
                     expected_fields = {
                         "identity_coeffs": (45,),
                         "model_parameters": (204,),
@@ -166,38 +179,68 @@ def test_mhr_parity_grid(
                         assert golden[field].dtype == np.float32
                         assert golden[field].shape == shape
                     length_scale = float(golden["length_scale_to_meters"])
-                    identity = torch.from_numpy(golden["identity_coeffs"]).to(dtype=dtype)
-                    model_parameters = torch.from_numpy(golden["model_parameters"]).to(dtype=dtype)
+                    identity = torch.from_numpy(golden["identity_coeffs"]).to(
+                        dtype=dtype
+                    )
+                    model_parameters = torch.from_numpy(golden["model_parameters"]).to(
+                        dtype=dtype
+                    )
                     expression = (
                         torch.from_numpy(golden["face_expression"]).to(dtype=dtype)
                         if bool(golden["face_expression_present"])
                         else None
                     )
-                    expected_vertices = torch.from_numpy(golden["vertices"]).to(dtype=dtype) * length_scale
-                    expected_state = torch.from_numpy(golden["skel_state"]).to(dtype=dtype)
+                    expected_vertices = (
+                        torch.from_numpy(golden["vertices"]).to(dtype=dtype)
+                        * length_scale
+                    )
+                    expected_state = torch.from_numpy(golden["skel_state"]).to(
+                        dtype=dtype
+                    )
 
-                classic = MHRClassic(identity_coeffs=identity, model_parameters=model_parameters, expression=expression)
+                classic = MHRClassic(
+                    identity_coeffs=identity,
+                    model_parameters=model_parameters,
+                    expression=expression,
+                )
                 baked, q, stream = from_classic(body, classic)
                 state = baked.forward(q, stream)
                 actual_vertices = state.vertices
                 actual_poses = state.joint_poses
-                actual_scales = body.spec.rig.joint_scales(body.spec, baked.values["proportions"])
+                actual_scales = body.spec.rig.joint_scales(
+                    body.spec, baked.values["proportions"]
+                )
 
                 assert actual_vertices.dtype == dtype
                 assert actual_poses.dtype == dtype
                 assert actual_scales.dtype == dtype
                 vertex_error = (actual_vertices - expected_vertices).abs().amax().item()
-                position_error = (actual_poses[..., :3] - expected_state[..., :3] * length_scale).abs().amax().item()
+                position_error = (
+                    (actual_poses[..., :3] - expected_state[..., :3] * length_scale)
+                    .abs()
+                    .amax()
+                    .item()
+                )
                 quaternion_error = _sign_invariant_quaternion_error(
                     actual_poses[..., 3:7],
                     expected_state[..., 3:7],
                 )
-                scale_error = (actual_scales - expected_state[..., 7]).abs().amax().item()
+                scale_error = (
+                    (actual_scales - expected_state[..., 7]).abs().amax().item()
+                )
                 context = f"LOD{lod} {dtype} {golden_path.stem}"
-                assert vertex_error <= vertex_atol, f"{context}: vertex max error {vertex_error:.9e}"
-                assert position_error <= position_atol, f"{context}: position max error {position_error:.9e}"
-                assert quaternion_error <= quaternion_atol, f"{context}: quaternion max error {quaternion_error:.9e}"
-                assert scale_error <= scale_atol, f"{context}: scale max error {scale_error:.9e}"
+                assert vertex_error <= vertex_atol, (
+                    f"{context}: vertex max error {vertex_error:.9e}"
+                )
+                assert position_error <= position_atol, (
+                    f"{context}: position max error {position_error:.9e}"
+                )
+                assert quaternion_error <= quaternion_atol, (
+                    f"{context}: quaternion max error {quaternion_error:.9e}"
+                )
+                assert scale_error <= scale_atol, (
+                    f"{context}: scale max error {scale_error:.9e}"
+                )
     finally:
         del actual_scales, actual_poses, actual_vertices, state, q, baked, body
         gc.collect()

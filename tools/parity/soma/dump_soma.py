@@ -50,8 +50,14 @@ TRANSL_SIGMA = 0.5
 BIG_SHAPE_SIGMA = 2.5
 TWIST_ANGLE_RANGE = (1.0, 1.5)
 # Pose rotations are relative to the T-pose world axes: arm bones lie along x, leg bones along -y.
-ARM_TWISTS = (("LeftArm", "LeftForeArm", "LeftHand", "RightArm", "RightForeArm", "RightHand"), 0)
-LEG_TWISTS = (("LeftLeg", "LeftShin", "LeftFoot", "RightLeg", "RightShin", "RightFoot"), 1)
+ARM_TWISTS = (
+    ("LeftArm", "LeftForeArm", "LeftHand", "RightArm", "RightForeArm", "RightHand"),
+    0,
+)
+LEG_TWISTS = (
+    ("LeftLeg", "LeftShin", "LeftFoot", "RightLeg", "RightShin", "RightFoot"),
+    1,
+)
 
 LOGGER = logging.getLogger(__name__)
 
@@ -66,7 +72,12 @@ class _Case(NamedTuple):
 
 def _parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--assets-dir", type=Path, required=True, help="Directory with the SOMA-X release assets")
+    parser.add_argument(
+        "--assets-dir",
+        type=Path,
+        required=True,
+        help="Directory with the SOMA-X release assets",
+    )
     parser.add_argument(
         "--output-dir",
         type=Path,
@@ -92,18 +103,29 @@ def _asset_sha256(directory: Path, names: tuple[str, ...]) -> str:
 
 
 def _random_case(
-    seed: int, *, identity_sigma: float, pose_sigma: float, transl_sigma: float, apply_correctives: bool = True
+    seed: int,
+    *,
+    identity_sigma: float,
+    pose_sigma: float,
+    transl_sigma: float,
+    apply_correctives: bool = True,
 ) -> _Case:
     generator = np.random.default_rng(seed)
     identity = identity_sigma * generator.standard_normal(SHAPE_COUNT)
     poses = pose_sigma * generator.standard_normal((POSE_JOINT_COUNT, 3))
     transl = transl_sigma * generator.standard_normal(3)
     return _Case(
-        identity.astype(np.float32), poses.astype(np.float32), transl.astype(np.float32), apply_correctives, seed
+        identity.astype(np.float32),
+        poses.astype(np.float32),
+        transl.astype(np.float32),
+        apply_correctives,
+        seed,
     )
 
 
-def _twist_case(seed: int, public_joint_names: tuple[str, ...], joints: tuple[str, ...], axis: int) -> _Case:
+def _twist_case(
+    seed: int, public_joint_names: tuple[str, ...], joints: tuple[str, ...], axis: int
+) -> _Case:
     """Random identity, zero pose except large single-axis twists about the named bones."""
     generator = np.random.default_rng(seed)
     identity = generator.standard_normal(SHAPE_COUNT).astype(np.float32)
@@ -119,7 +141,13 @@ def _big_shape_case(seed: int) -> _Case:
     generator = np.random.default_rng(seed)
     identity = BIG_SHAPE_SIGMA * generator.choice((-1.0, 1.0), size=SHAPE_COUNT)
     poses = POSE_SIGMA * generator.standard_normal((POSE_JOINT_COUNT, 3))
-    return _Case(identity.astype(np.float32), poses.astype(np.float32), np.zeros(3, dtype=np.float32), True, seed)
+    return _Case(
+        identity.astype(np.float32),
+        poses.astype(np.float32),
+        np.zeros(3, dtype=np.float32),
+        True,
+        seed,
+    )
 
 
 def _reflect_case(seed: int) -> _Case:
@@ -131,11 +159,19 @@ def _reflect_case(seed: int) -> _Case:
     search = torch.Generator().manual_seed(5)
     for _ in range(2):
         torch.randn(64, SHAPE_COUNT, generator=search, dtype=torch.float64)
-    identity = 5.0 * torch.randn(64, SHAPE_COUNT, generator=search, dtype=torch.float64)[40]
+    identity = (
+        5.0 * torch.randn(64, SHAPE_COUNT, generator=search, dtype=torch.float64)[40]
+    )
     generator = np.random.default_rng(seed)
     poses = POSE_SIGMA * generator.standard_normal((POSE_JOINT_COUNT, 3))
     transl = TRANSL_SIGMA * generator.standard_normal(3)
-    return _Case(identity.numpy().astype(np.float32), poses.astype(np.float32), transl.astype(np.float32), True, seed)
+    return _Case(
+        identity.numpy().astype(np.float32),
+        poses.astype(np.float32),
+        transl.astype(np.float32),
+        True,
+        seed,
+    )
 
 
 def _cases(public_joint_names: tuple[str, ...]) -> dict[str, _Case]:
@@ -151,11 +187,22 @@ def _cases(public_joint_names: tuple[str, ...]) -> dict[str, _Case]:
         "reflect_00",
     ]
     seeds = {name: BASE_SEED + index for index, name in enumerate(names)}
-    cases = {"zero": _random_case(seeds["zero"], identity_sigma=0.0, pose_sigma=0.0, transl_sigma=0.0)}
+    cases = {
+        "zero": _random_case(
+            seeds["zero"], identity_sigma=0.0, pose_sigma=0.0, transl_sigma=0.0
+        )
+    }
     for name in names[1:4]:
-        cases[name] = _random_case(seeds[name], identity_sigma=1.0, pose_sigma=0.0, transl_sigma=0.0)
+        cases[name] = _random_case(
+            seeds[name], identity_sigma=1.0, pose_sigma=0.0, transl_sigma=0.0
+        )
     for name in names[4:9]:
-        cases[name] = _random_case(seeds[name], identity_sigma=1.0, pose_sigma=POSE_SIGMA, transl_sigma=TRANSL_SIGMA)
+        cases[name] = _random_case(
+            seeds[name],
+            identity_sigma=1.0,
+            pose_sigma=POSE_SIGMA,
+            transl_sigma=TRANSL_SIGMA,
+        )
     cases["twist_00"] = _twist_case(seeds["twist_00"], public_joint_names, *ARM_TWISTS)
     cases["twist_01"] = _twist_case(seeds["twist_01"], public_joint_names, *LEG_TWISTS)
     cases["correctives_off"] = _random_case(
@@ -175,7 +222,9 @@ def _record_skin_transforms(layer: SOMALayer) -> dict[str, torch.Tensor]:
     record: dict[str, torch.Tensor] = {}
     skin = layer.batched_skinning.linear_blend_skinning
 
-    def recording_skin(world_transforms: torch.Tensor, **kwargs: torch.Tensor) -> torch.Tensor:
+    def recording_skin(
+        world_transforms: torch.Tensor, **kwargs: torch.Tensor
+    ) -> torch.Tensor:
         record["skin_transforms"] = world_transforms
         return skin(world_transforms, **kwargs)
 
@@ -215,8 +264,14 @@ def _evaluate(
     }
     for key, value in arrays.items():
         if value.dtype != torch.float32 or tuple(value.shape) != expected_shapes[key]:
-            raise ValueError(f"Unexpected upstream {key}: {value.dtype} {tuple(value.shape)}")
-    return {key: value.detach().cpu().numpy() for key, value in arrays.items()}, prepared - start, posed - prepared
+            raise ValueError(
+                f"Unexpected upstream {key}: {value.dtype} {tuple(value.shape)}"
+            )
+    return (
+        {key: value.detach().cpu().numpy() for key, value in arrays.items()},
+        prepared - start,
+        posed - prepared,
+    )
 
 
 def main() -> None:
@@ -253,9 +308,16 @@ def main() -> None:
                 transl=case.transl,
                 apply_correctives=np.asarray(case.apply_correctives),
                 **arrays,
-                provenance=np.asarray(json.dumps(provenance | {"seed": case.seed}, sort_keys=True)),
+                provenance=np.asarray(
+                    json.dumps(provenance | {"seed": case.seed}, sort_keys=True)
+                ),
             )
-            LOGGER.info("%-16s prepare_identity %.3f s, pose %.3f s", name, prepare_seconds, pose_seconds)
+            LOGGER.info(
+                "%-16s prepare_identity %.3f s, pose %.3f s",
+                name,
+                prepare_seconds,
+                pose_seconds,
+            )
     LOGGER.info("Wrote %d SOMA goldens to %s", len(cases), args.output_dir)
 
 

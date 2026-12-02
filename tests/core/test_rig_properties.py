@@ -33,14 +33,25 @@ MHR_AUTHORED_BINDS = 1e-6
 
 #: ``(family, identity)`` cases where the mesh form does not hold: gap measured 2026-11-10 (LOD 1, float64), reason.
 NOT_HELD = {
-    ("mhr", "random"): "0.18 m: MHR's proportions scale its skin affines (joint scales s != 1): none is I at any q",
+    (
+        "mhr",
+        "random",
+    ): "0.18 m: MHR's proportions scale its skin affines (joint scales s != 1): none is I at any q",
 }
 
 LICENSED: dict[str, Callable[[], bh.FamilySpec]] = {
-    "smpl": lambda: bh.families.smpl(weight_path("smpl", "SMPL_NEUTRAL.npz"), dtype=torch.float64),
-    "smplx": lambda: bh.families.smplx(weight_path("smplx", "SMPLX_NEUTRAL.npz"), dtype=torch.float64),
-    "mhr": lambda: bh.families.mhr(weight_path("MHR/converted", "mhr_lod1.npz"), dtype=torch.float64),
-    "soma": lambda: bh.families.soma(weight_path("SOMA", "soma_mid.npz"), correctives=False, dtype=torch.float64),
+    "smpl": lambda: bh.families.smpl(
+        weight_path("smpl", "SMPL_NEUTRAL.npz"), dtype=torch.float64
+    ),
+    "smplx": lambda: bh.families.smplx(
+        weight_path("smplx", "SMPLX_NEUTRAL.npz"), dtype=torch.float64
+    ),
+    "mhr": lambda: bh.families.mhr(
+        weight_path("MHR/converted", "mhr_lod1.npz"), dtype=torch.float64
+    ),
+    "soma": lambda: bh.families.soma(
+        weight_path("SOMA", "soma_mid.npz"), correctives=False, dtype=torch.float64
+    ),
 }
 
 
@@ -56,8 +67,14 @@ def _identities(human: bh.HumanModel) -> dict[str, bh.Identity]:
 
 def _held(family: str, identities: dict[str, bh.Identity]) -> dict[str, bh.Identity]:
     """The ``identities`` of ``family`` whose mesh form is not in ``NOT_HELD``."""
-    held = {name: identity for name, identity in identities.items() if (family, name) not in NOT_HELD}
-    assert held, f"every {family} identity is in NOT_HELD: leave {family} out of the parameters"
+    held = {
+        name: identity
+        for name, identity in identities.items()
+        if (family, name) not in NOT_HELD
+    }
+    assert held, (
+        f"every {family} identity is in NOT_HELD: leave {family} out of the parameters"
+    )
     return held
 
 
@@ -87,8 +104,12 @@ def _soma_bind_configuration(identity: bh.Identity) -> torch.Tensor:
         if model.nqs[joint] == 0:  # twist helpers follow their limb segments
             continue
         parent = model.parent_joint_ids[joint]
-        parent_rotation = rotations[parent] if parent > 0 else torch.eye(3, dtype=q.dtype)
-        local = so3.from_matrix(placements[joint].mT @ parent_rotation.mT @ rotations[joint])
+        parent_rotation = (
+            rotations[parent] if parent > 0 else torch.eye(3, dtype=q.dtype)
+        )
+        local = so3.from_matrix(
+            placements[joint].mT @ parent_rotation.mT @ rotations[joint]
+        )
         start = model.idx_qs[joint]
         if model.nqs[joint] == 7:
             q[start : start + 3] = positions[joint] - model.joint_placements[joint, :3]
@@ -115,18 +136,33 @@ def _weight_defect(identity: bh.Identity) -> float:
 def test_regressed_rig_reproduces_its_rest_mesh_and_joints(tmp_path: Path) -> None:
     human = bh.HumanModel.from_spec(flame_spec(tmp_path), density=None)
     for name, identity in _identities(human).items():
-        mesh, joints = _mesh_error(identity, identity.model.q_neutral), _joint_error(identity)
-        assert mesh <= EXACT + _weight_defect(identity), f"{name}: vertices at q_neutral differ from rest by {mesh} m"
-        assert joints <= EXACT, f"{name}: skin_affines move the rest joints off the joints by {joints} m"
+        mesh, joints = (
+            _mesh_error(identity, identity.model.q_neutral),
+            _joint_error(identity),
+        )
+        assert mesh <= EXACT + _weight_defect(identity), (
+            f"{name}: vertices at q_neutral differ from rest by {mesh} m"
+        )
+        assert joints <= EXACT, (
+            f"{name}: skin_affines move the rest joints off the joints by {joints} m"
+        )
 
 
 @pytest.mark.licensed
 @pytest.mark.parametrize("family", list(LICENSED))
-def test_forward_kinematics_at_the_bind_configuration_reproduces_the_rest_mesh(family: str) -> None:
+def test_forward_kinematics_at_the_bind_configuration_reproduces_the_rest_mesh(
+    family: str,
+) -> None:
     human = bh.HumanModel.from_spec(LICENSED[family](), density=None)
     tolerance = MHR_AUTHORED_BINDS if family == "mhr" else EXACT
     for name, identity in _held(family, _identities(human)).items():
-        q = _soma_bind_configuration(identity) if family == "soma" else identity.model.q_neutral
+        q = (
+            _soma_bind_configuration(identity)
+            if family == "soma"
+            else identity.model.q_neutral
+        )
         error = _mesh_error(identity, q)
         bound = tolerance + _weight_defect(identity)
-        assert error <= bound, f"{name}: vertices at the bind configuration differ from rest_vertices by {error} m"
+        assert error <= bound, (
+            f"{name}: vertices at the bind configuration differ from rest_vertices by {error} m"
+        )

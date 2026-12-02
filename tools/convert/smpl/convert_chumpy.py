@@ -25,7 +25,15 @@ import numpy as np
 from scipy import sparse
 
 #: The fields the SMPL loader reads, in file order.
-SMPL_FIELDS = ("v_template", "shapedirs", "posedirs", "J_regressor", "weights", "kintree_table", "f")
+SMPL_FIELDS = (
+    "v_template",
+    "shapedirs",
+    "posedirs",
+    "J_regressor",
+    "weights",
+    "kintree_table",
+    "f",
+)
 FIELD_ALIASES: Mapping[str, tuple[str, ...]] = {
     "f": ("f", "faces"),
     "weights": ("weights", "lbs_weights"),
@@ -75,14 +83,18 @@ def _install_chumpy_stub() -> None:
         def shape(self) -> tuple[int, ...]:
             return self.r.shape
 
-        def __array__(self, dtype: np.dtype[Any] | type[Any] | None = None) -> np.ndarray:
+        def __array__(
+            self, dtype: np.dtype[Any] | type[Any] | None = None
+        ) -> np.ndarray:
             if not hasattr(self, "x"):
                 raise TypeError("Unsupported Chumpy object without stored 'x' data.")
             array = np.asarray(self.x)
             return array.astype(dtype, copy=False) if dtype is not None else array
 
     class Select(Ch):
-        def __array__(self, dtype: np.dtype[Any] | type[Any] | None = None) -> np.ndarray:
+        def __array__(
+            self, dtype: np.dtype[Any] | type[Any] | None = None
+        ) -> np.ndarray:
             source = np.asarray(self.a).reshape(-1)
             selected = source[np.asarray(self.idxs, dtype=np.int64)]
             preferred_shape = getattr(self, "preferred_shape", None)
@@ -116,7 +128,9 @@ def load_chumpy_pickle(path: str | Path) -> dict[str, Any]:
     with model_path.open("rb") as handle:
         loaded = pickle.load(handle, encoding="latin1")
     if not isinstance(loaded, dict):
-        raise TypeError(f"Expected {model_path} to contain a dictionary, got {type(loaded).__name__}.")
+        raise TypeError(
+            f"Expected {model_path} to contain a dictionary, got {type(loaded).__name__}."
+        )
     return loaded
 
 
@@ -131,7 +145,9 @@ def convert_model(
     source = Path(input_path)
     destination = Path(output_path)
     if destination.exists() and not force:
-        raise FileExistsError(f"Refusing to overwrite existing file: {destination}. Pass --force to replace it.")
+        raise FileExistsError(
+            f"Refusing to overwrite existing file: {destination}. Pass --force to replace it."
+        )
 
     raw = load_chumpy_pickle(source)
     payload = _conversion_payload(raw, source)
@@ -154,7 +170,9 @@ def _required_value(raw: Mapping[str, Any], field_name: str, source: Path) -> An
     for candidate in FIELD_ALIASES.get(field_name, (field_name,)):
         if candidate in raw:
             return raw[candidate]
-    raise KeyError(f"{source}: missing required field {field_name!r}; cannot create an SMPL NPZ file.")
+    raise KeyError(
+        f"{source}: missing required field {field_name!r}; cannot create an SMPL NPZ file."
+    )
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -162,14 +180,18 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("input", type=Path, help="Original Chumpy-backed .pkl model")
     parser.add_argument("output", type=Path, help="Destination .npz file")
     parser.add_argument("--model", required=True, choices=("smpl",))
-    parser.add_argument("--force", action="store_true", help="Replace an existing output file")
+    parser.add_argument(
+        "--force", action="store_true", help="Replace an existing output file"
+    )
     return parser
 
 
 def main(argv: Sequence[str] | None = None) -> int:
     """Run the command-line converter."""
     arguments = _parser().parse_args(argv)
-    convert_model(arguments.input, arguments.output, model=arguments.model, force=arguments.force)
+    convert_model(
+        arguments.input, arguments.output, model=arguments.model, force=arguments.force
+    )
     return 0
 
 

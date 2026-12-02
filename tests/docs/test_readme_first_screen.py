@@ -18,10 +18,14 @@ FIRST_SCREEN_LINES = 40
 def test_the_first_python_fence_and_its_output_are_on_the_first_screen() -> None:
     """The first Python fence has an output fence docked under it, and that output fence closes by line 40."""
     lines = README.read_text().splitlines()
-    python_open = next(i for i, line in enumerate(lines) if line.startswith("```python"))
+    python_open = next(
+        i for i, line in enumerate(lines) if line.startswith("```python")
+    )
     python_close = lines.index("```", python_open + 1)
     assert lines[python_close + 1].startswith("```output"), (
         "README.md's first Python fence has no output fence under it"
     )
     output_close = lines.index("```", python_close + 2)
-    assert output_close + 1 <= FIRST_SCREEN_LINES, f"README.md's first example output closes on line {output_close + 1}"
+    assert output_close + 1 <= FIRST_SCREEN_LINES, (
+        f"README.md's first example output closes on line {output_close + 1}"
+    )

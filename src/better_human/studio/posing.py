@@ -28,7 +28,10 @@ import better_human as bh
 
 _AXIS_NAME = {(1.0, 0.0, 0.0): "x", (0.0, 1.0, 0.0): "y", (0.0, 0.0, 1.0): "z"}
 _EULER_INDEX = {"x": 0, "y": 1, "z": 2}
-_QUATERNION_KIND = {"rigid": "free_flyer", "rotation": "spherical"}  #: joint manifold name -> handle kind
+_QUATERNION_KIND = {
+    "rigid": "free_flyer",
+    "rotation": "spherical",
+}  #: joint manifold name -> handle kind
 
 
 @final
@@ -68,7 +71,15 @@ def joint_handles(identity: bh.Identity) -> tuple[JointHandle, ...]:
     for native_index, leaf in enumerate(native_leaves):
         kind = _QUATERNION_KIND.get(robot.joints[leaf].manifold.name)
         if kind is not None:
-            handles.append(JointHandle(native_index, joint_names[native_index], kind, robot.idx_qs[leaf], ()))
+            handles.append(
+                JointHandle(
+                    native_index,
+                    joint_names[native_index],
+                    kind,
+                    robot.idx_qs[leaf],
+                    (),
+                )
+            )
             continue
         hosts: list[tuple[str, int]] = []
         current = leaf
@@ -85,7 +96,11 @@ def joint_handles(identity: bh.Identity) -> tuple[JointHandle, ...]:
             continue
         # Walking up yields leaf-first (x, y, z); reverse to z, y, x order.
         channels = tuple(reversed(hosts))
-        handles.append(JointHandle(native_index, joint_names[native_index], "channels", -1, channels))
+        handles.append(
+            JointHandle(
+                native_index, joint_names[native_index], "channels", -1, channels
+            )
+        )
     return tuple(handles)
 
 
@@ -120,7 +135,9 @@ def apply_local_rotation(
     q = q.clone()
     if handle.kind == "free_flyer":
         idx = handle.idx_q + 3
-        turn = so3.compose(so3.normalize(world_new[3:7]), so3.inverse(so3.normalize(world_old[3:7])))
+        turn = so3.compose(
+            so3.normalize(world_new[3:7]), so3.inverse(so3.normalize(world_old[3:7]))
+        )
         q[idx : idx + 4] = so3.normalize(so3.compose(turn, q[idx : idx + 4]))
         return q
 
@@ -143,4 +160,6 @@ def apply_local_rotation(
             q[idx_q] = euler_new[_EULER_INDEX[axis]] / counts[axis]
         return q
 
-    raise ArgumentError(f"unknown joint handle kind {handle.kind!r}; expected free_flyer, spherical or channels")
+    raise ArgumentError(
+        f"unknown joint handle kind {handle.kind!r}; expected free_flyer, spherical or channels"
+    )

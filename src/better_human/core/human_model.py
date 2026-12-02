@@ -50,9 +50,15 @@ class HumanModel:
     skin_matrix: torch.Tensor  #: ``(V, J)`` dense skin weights.
     joint_ids: torch.Tensor  #: ``(J,)`` BetterRobot joint id of each native joint.
     part_body_ids: torch.Tensor  #: ``(P,)`` BetterRobot body id carrying each part.
-    part_joint_ids: torch.Tensor  #: ``(P,)`` BetterRobot joint id of each part's joint (``spec.parts.joints``).
-    density: torch.Tensor | None  #: ``()`` or ``(P,)`` kg/m³; ``None``: the baked models carry no inertias.
-    part_topology: PartTopology | None  #: closed part meshes for the inertias; ``None`` without density.
+    part_joint_ids: (
+        torch.Tensor
+    )  #: ``(P,)`` BetterRobot joint id of each part's joint (``spec.parts.joints``).
+    density: (
+        torch.Tensor | None
+    )  #: ``()`` or ``(P,)`` kg/m³; ``None``: the baked models carry no inertias.
+    part_topology: (
+        PartTopology | None
+    )  #: closed part meshes for the inertias; ``None`` without density.
     contact_frames: ContactFrames | None  #: frames attached to the model, or ``None``.
     stream_joint_bases: Tensors  #: stream group -> ``(J, 3, n)`` joint motion; groups that move no joint are absent.
 
@@ -61,7 +67,9 @@ class HumanModel:
             raise ArgumentError(
                 "HumanModel: density and part_topology are both None or both set; build it with HumanModel.from_spec"
             )
-        object.__setattr__(self, "stream_joint_bases", _read_only(self.stream_joint_bases))
+        object.__setattr__(
+            self, "stream_joint_bases", _read_only(self.stream_joint_bases)
+        )
 
     @classmethod
     def from_spec(
@@ -89,7 +97,11 @@ class HumanModel:
         density = None if density is None else _density(density, spec)
         zero = None
         if contact_frames is not None or density is not None:
-            zero = _bake(spec, model, _checked_groups({}, spec.identity_groups, spec.template_vertices))
+            zero = _bake(
+                spec,
+                model,
+                _checked_groups({}, spec.identity_groups, spec.template_vertices),
+            )
         frames = None
         if contact_frames is not None:
             model, frames = _attach(spec, contact_frames, zero)
@@ -99,10 +111,14 @@ class HumanModel:
             closed = spec.parts.closed_faces
             topology = (
                 PartTopology.from_closed_faces(
-                    closed, reference_vertices=zero.rest_vertices, reference_joints=zero.rest_joint_translations
+                    closed,
+                    reference_vertices=zero.rest_vertices,
+                    reference_joints=zero.rest_joint_translations,
                 )
                 if closed is not None
-                else PartTopology.from_part_ids(spec.faces, spec.parts.ids, num_parts=spec.parts.count)
+                else PartTopology.from_part_ids(
+                    spec.faces, spec.parts.ids, num_parts=spec.parts.count
+                )
             )
             # Bakes integrate the parts without reading values (no host sync), so the density and the part meshes
             # are checked once, here, on the zero identity's rest mesh.
@@ -119,14 +135,18 @@ class HumanModel:
                 basis = spec.rig.stream_joint_basis(spec, name)
                 if basis is not None:
                     stream_bases[name] = basis
-        part_body_ids = [model.body_id(spec.joint_names[joint]) for joint in spec.parts.joints]
+        part_body_ids = [
+            model.body_id(spec.joint_names[joint]) for joint in spec.parts.joints
+        ]
         joint_ids = spec.rig.joint_ids(spec, model)
         return cls(
             spec=spec,
             model=model,
             skin_matrix=spec.skin_matrix(),
             joint_ids=joint_ids,
-            part_body_ids=torch.tensor(part_body_ids, dtype=torch.long, device=spec.device),
+            part_body_ids=torch.tensor(
+                part_body_ids, dtype=torch.long, device=spec.device
+            ),
             part_joint_ids=joint_ids.index_select(0, part_joints),
             density=density,
             part_topology=topology,
@@ -148,18 +168,26 @@ class HumanModel:
         spec = self.spec
         for name in identity:
             if name not in spec.identity_bases:
-                raise UnknownNameError("identity group", name, valid=list(spec.identity_bases))
+                raise UnknownNameError(
+                    "identity group", name, valid=list(spec.identity_bases)
+                )
         values = _checked_groups(identity, spec.identity_groups, spec.template_vertices)
         bake = _bake(spec, self.model, values)
         model = self.model.with_values(joint_placements=bake.joint_placements)
         if self.contact_frames is not None:
             frames = self.contact_frames
             local = _frame_local_placements(
-                bake.rest_vertices, bake.rest_joint_translations, spec.faces, frames.vertex_ids, frames.parent_joints
+                bake.rest_vertices,
+                bake.rest_joint_translations,
+                spec.faces,
+                frames.vertex_ids,
+                frames.parent_joints,
             )
             placements = local.new_zeros((*local.shape[:-2], self.model.nframes, 7))
             placements[..., 6] = 1.0
-            placements[..., torch.as_tensor(frames.frame_ids, device=spec.device), :] = local
+            placements[
+                ..., torch.as_tensor(frames.frame_ids, device=spec.device), :
+            ] = local
             model = model.with_values(frame_placements=placements)
         baked = Identity(
             human=self,
@@ -187,9 +215,15 @@ class Identity:
 
     human: HumanModel
     values: Tensors  #: identity group values ``(I..., n)``.
-    rest_vertices: torch.Tensor  #: ``(I..., V, 3)`` in the skinning rest frame (root at the origin).
-    rest_joint_translations: torch.Tensor  #: ``(I..., J, 3)`` native joints in the skinning rest frame.
-    inverse_bind_affines: torch.Tensor  #: ``(I..., J, 3, 4)`` rest frame into each joint's frame (``RigBake``).
+    rest_vertices: (
+        torch.Tensor
+    )  #: ``(I..., V, 3)`` in the skinning rest frame (root at the origin).
+    rest_joint_translations: (
+        torch.Tensor
+    )  #: ``(I..., J, 3)`` native joints in the skinning rest frame.
+    inverse_bind_affines: (
+        torch.Tensor
+    )  #: ``(I..., J, 3, 4)`` rest frame into each joint's frame (``RigBake``).
     root_offset: torch.Tensor  #: ``(I..., 3)`` root from the native origin; ``transl + root_offset`` places the root.
     model: Model  #: placements, inertias and contact frames baked.
     # init=False: dataclasses.replace (a new rest mesh) starts a fresh memo instead of sharing the old one.
@@ -224,12 +258,20 @@ class Identity:
         neutral = forward_kinematics(model, model.q_neutral)
         transforms = spec.rig.joint_transforms(spec, model, kinematics=neutral)
         vertices = linear_blend_skinning(
-            self.rest_vertices, skin_affines(transforms, self.inverse_bind_affines), weights=human.skin_matrix
+            self.rest_vertices,
+            skin_affines(transforms, self.inverse_bind_affines),
+            weights=human.skin_matrix,
         )
         part_poses = neutral.joint_poses.index_select(-2, human.part_joint_ids)
-        parts = part_inertias(vertices, part_poses, topology=human.part_topology, density=human.density)
-        inertias = parts.new_zeros((*parts.shape[:-2], model.nbodies, 10)).index_copy(-2, human.part_body_ids, parts)
-        return replace(self, model=model.with_values(body_inertias=inertias), has_mass=True)
+        parts = part_inertias(
+            vertices, part_poses, topology=human.part_topology, density=human.density
+        )
+        inertias = parts.new_zeros((*parts.shape[:-2], model.nbodies, 10)).index_copy(
+            -2, human.part_body_ids, parts
+        )
+        return replace(
+            self, model=model.with_values(body_inertias=inertias), has_mass=True
+        )
 
     def forward(self, q: torch.Tensor, streams: Tensors | None = None) -> HumanState:
         """The :class:`HumanState` of pose ``q (B..., nq)`` and optional stream groups ``(B..., n)``; ``B...`` broadcasts
@@ -241,8 +283,12 @@ class Identity:
         streams = dict(streams or {})
         for name in streams:
             if name not in spec.stream_bases:
-                raise UnknownNameError("stream group", name, valid=list(spec.stream_bases))
-        streams = _checked_groups(streams, spec.stream_groups, spec.template_vertices, require_all=False)
+                raise UnknownNameError(
+                    "stream group", name, valid=list(spec.stream_bases)
+                )
+        streams = _checked_groups(
+            streams, spec.stream_groups, spec.template_vertices, require_all=False
+        )
         offsets = None
         delta = None
         for name, coefficients in streams.items():
@@ -252,32 +298,57 @@ class Identity:
             if basis is not None:
                 motion = torch.einsum("...n,jcn->...jc", coefficients, basis)
                 delta = motion if delta is None else delta + motion
-        model, rest_joints, root_offset = self.model, self.rest_joint_translations, self.root_offset
+        model, rest_joints, root_offset = (
+            self.model,
+            self.rest_joint_translations,
+            self.root_offset,
+        )
         inverse_binds = self.inverse_bind_affines
         if delta is not None:
             root = delta[..., :1, :]
             rest_joints = rest_joints + delta - root
             offsets = offsets - root
             root_offset = root_offset + root[..., 0, :]
-            placements = spec.rig.placements_from_rest(spec, model, rest_joint_translations=rest_joints)
+            placements = spec.rig.placements_from_rest(
+                spec, model, rest_joint_translations=rest_joints
+            )
             model = model.with_values(joint_placements=placements)
             # A rig whose streams move joints binds each joint at its rest translation (Rig.stream_joint_basis).
             rotations = inverse_binds[..., :3]
             translations = -(rotations @ rest_joints[..., None])
-            inverse_binds = torch.cat((rotations.expand(*translations.shape[:-1], 3), translations), dim=-1)
+            inverse_binds = torch.cat(
+                (rotations.expand(*translations.shape[:-1], 3), translations), dim=-1
+            )
         kinematics = forward_kinematics(model, q)
-        return HumanState(self, q, streams, model, kinematics, rest_joints, inverse_binds, root_offset, offsets)
+        return HumanState(
+            self,
+            q,
+            streams,
+            model,
+            kinematics,
+            rest_joints,
+            inverse_binds,
+            root_offset,
+            offsets,
+        )
 
-    def _contact_placements(self, frames: Mapping[str, tuple[int, str | None]]) -> tuple[torch.Tensor, torch.Tensor]:
+    def _contact_placements(
+        self, frames: Mapping[str, tuple[int, str | None]]
+    ) -> tuple[torch.Tensor, torch.Tensor]:
         """``(joints (N,), placements (I..., N, 7))`` of ``frames``: the model joint carrying each frame and its placement
         in that joint, checked and computed once per frame set, grad mode and inference mode
         (``HumanState.contact_frame_poses``)."""
         # A pose update reuses the placements: the rest mesh, the parents and the check depend on the frames alone. The
         # key holds each vertex id's type, so an entry the check would refuse never matches a checked one.
-        entries = tuple((name, type(vertex), vertex, joint) for name, (vertex, joint) in frames.items())
+        entries = tuple(
+            (name, type(vertex), vertex, joint)
+            for name, (vertex, joint) in frames.items()
+        )
         # Dynamo cannot trace the inference-mode check, so a compiled call keys as outside inference_mode, and its miss
         # computes eagerly outside it (_placements): each entry holds inference tensors only if its key says so.
-        inference = not torch.compiler.is_compiling() and torch.is_inference_mode_enabled()
+        inference = (
+            not torch.compiler.is_compiling() and torch.is_inference_mode_enabled()
+        )
         key = (entries, torch.is_grad_enabled(), inference)
         if key not in self._frame_placements:
             self._frame_placements[key] = self._placements(frames, inference=inference)
@@ -290,18 +361,34 @@ class Identity:
         """``_contact_placements``' value, made outside ``inference_mode`` unless ``inference``, in the caller's grad
         mode."""
         spec = self.human.spec
-        outside = torch.is_inference_mode_enabled() and not inference  # a compiled call inside inference_mode
-        grad = torch.is_grad_enabled()  # read first: leaving inference_mode turns grad mode on
-        with torch.inference_mode(False) if outside else nullcontext(), nullcontext() if grad else torch.no_grad():
+        outside = (
+            torch.is_inference_mode_enabled() and not inference
+        )  # a compiled call inside inference_mode
+        grad = (
+            torch.is_grad_enabled()
+        )  # read first: leaving inference_mode turns grad mode on
+        with (
+            torch.inference_mode(False) if outside else nullcontext(),
+            nullcontext() if grad else torch.no_grad(),
+        ):
             parents = _resolve_parents(frames, spec.joint_names, spec.parts)
             vertices = [int(vertex) for vertex, _ in frames.values()]
             local = _frame_local_placements(
-                self.rest_vertices, self.rest_joint_translations, spec.faces, vertices, parents
+                self.rest_vertices,
+                self.rest_joint_translations,
+                spec.faces,
+                vertices,
+                parents,
             )
             if parents:
                 # The rig alone knows which bodies take contact frames: it builds the model from_spec would, or raises.
                 parent_names = [spec.joint_names[parent] for parent in parents]
-                spec.rig.build_model(spec, frames=list(zip(frames, parent_names, local[(0,) * (local.dim() - 2)])))
+                spec.rig.build_model(
+                    spec,
+                    frames=list(
+                        zip(frames, parent_names, local[(0,) * (local.dim() - 2)])
+                    ),
+                )
             ids = torch.as_tensor(parents, dtype=torch.long, device=spec.device)
             return self.human.joint_ids.index_select(0, ids), local
 
@@ -319,10 +406,16 @@ class HumanState:
     streams: Tensors  #: stream group values ``(..., n)`` as given (omitted groups are absent).
     model: Model  #: the model the kinematics were computed with (per-frame placements when streams move joints).
     kinematics: KinematicState
-    rest_joint_translations: torch.Tensor  #: ``(..., J, 3)`` rest joints after the stream joint shift.
-    inverse_bind_affines: torch.Tensor  #: ``(..., J, 3, 4)`` the identity's, shifted with the rest joints.
+    rest_joint_translations: (
+        torch.Tensor
+    )  #: ``(..., J, 3)`` rest joints after the stream joint shift.
+    inverse_bind_affines: (
+        torch.Tensor
+    )  #: ``(..., J, 3, 4)`` the identity's, shifted with the rest joints.
     root_offset: torch.Tensor  #: ``(..., 3)``
-    stream_offsets: torch.Tensor | None  #: ``(..., V, 3)`` stream vertex offsets, if any.
+    stream_offsets: (
+        torch.Tensor | None
+    )  #: ``(..., V, 3)`` stream vertex offsets, if any.
     # init=False: dataclasses.replace (e.g. a new identity) starts a fresh memo instead of sharing the old one.
     _memo: dict[str, torch.Tensor] = field(default_factory=dict, init=False, repr=False)
 
@@ -333,12 +426,16 @@ class HumanState:
     def joint_poses(self) -> torch.Tensor:
         """``(..., J, 7)`` world joint poses in native order (``joint_transforms`` as poses)."""
         transforms = self.joint_transforms
-        return torch.cat((transforms[..., 3], so3.from_matrix(transforms[..., :3])), dim=-1)
+        return torch.cat(
+            (transforms[..., 3], so3.from_matrix(transforms[..., :3])), dim=-1
+        )
 
     @property
     def joint_translations(self) -> torch.Tensor:
         """``(..., J, 3)`` world joint positions in native order."""
-        return self.kinematics.joint_translations.index_select(-2, self.identity.human.joint_ids)
+        return self.kinematics.joint_translations.index_select(
+            -2, self.identity.human.joint_ids
+        )
 
     @property
     def joint_transforms(self) -> torch.Tensor:
@@ -346,9 +443,14 @@ class HumanState:
         copy of the memo, which skinning reads."""
         spec = self.identity.human.spec
         transforms = self._memoised(
-            "joint_transforms", lambda: spec.rig.joint_transforms(spec, self.model, kinematics=self.kinematics)
+            "joint_transforms",
+            lambda: spec.rig.joint_transforms(
+                spec, self.model, kinematics=self.kinematics
+            ),
         )
-        return transforms.clone()  # the memo feeds skinning: editing the result in place must not move vertices
+        return (
+            transforms.clone()
+        )  # the memo feeds skinning: editing the result in place must not move vertices
 
     @property
     def skin_affines(self) -> torch.Tensor:
@@ -357,7 +459,10 @@ class HumanState:
         The memoised tensor itself, which ``vertices`` was or will be skinned with: treat it as read-only (an in-place
         edit changes what this state reports). ``joint_transforms`` returns a copy instead.
         """
-        return self._memoised("skin_affines", lambda: skin_affines(self.joint_transforms, self.inverse_bind_affines))
+        return self._memoised(
+            "skin_affines",
+            lambda: skin_affines(self.joint_transforms, self.inverse_bind_affines),
+        )
 
     @property
     def corrective_features(self) -> torch.Tensor | None:
@@ -367,7 +472,9 @@ class HumanState:
             return None
         return self._memoised(
             "corrective_features",
-            lambda: spec.rig.corrective_features(spec, self.model, q=self.q, identity=self.identity.values),
+            lambda: spec.rig.corrective_features(
+                spec, self.model, q=self.q, identity=self.identity.values
+            ),
         )
 
     def rest_vertices(self, vertex_ids: torch.Tensor | None = None) -> torch.Tensor:
@@ -380,7 +487,11 @@ class HumanState:
         if offsets is not None:
             vertices = vertices + offsets
         features = self.corrective_features
-        corrective = None if features is None else self.identity.human.spec.corrective.apply(features, vertex_ids)
+        corrective = (
+            None
+            if features is None
+            else self.identity.human.spec.corrective.apply(features, vertex_ids)
+        )
         return vertices if corrective is None else vertices + corrective
 
     @property
@@ -393,7 +504,9 @@ class HumanState:
         return self._memoised(
             "vertices",
             lambda: linear_blend_skinning(
-                self.rest_vertices(), self.skin_affines, weights=self.identity.human.skin_matrix
+                self.rest_vertices(),
+                self.skin_affines,
+                weights=self.identity.human.skin_matrix,
             ),
         )
 
@@ -401,7 +514,9 @@ class HumanState:
         """``(..., M, 3)`` posed positions of ``vertex_ids (M,)``, skinning only those vertices."""
         vertex_ids = torch.as_tensor(vertex_ids, dtype=torch.long, device=self.q.device)
         skin = self.identity.human.skin_matrix[vertex_ids]
-        return linear_blend_skinning(self.rest_vertices(vertex_ids), self.skin_affines, weights=skin)
+        return linear_blend_skinning(
+            self.rest_vertices(vertex_ids), self.skin_affines, weights=skin
+        )
 
     def landmarks(self) -> torch.Tensor:
         """``(..., L, 3)`` posed landmarks of the family (``spec.landmarks``).
@@ -421,7 +536,9 @@ class HumanState:
         """``(..., nframes, 7)`` world poses of the model frames (contact frames included)."""
         return self.kinematics.frame_poses
 
-    def contact_frame_poses(self, frames: Mapping[str, tuple[int, str | None]]) -> torch.Tensor:
+    def contact_frame_poses(
+        self, frames: Mapping[str, tuple[int, str | None]]
+    ) -> torch.Tensor:
         """``(..., N, 7)`` world poses of ``frames`` (``name -> (vertex_id, joint_name | None)``), in their order.
 
         These are the poses ``frame_poses`` reports for a model built with ``contact_frames=frames``: each frame is rigid
@@ -434,7 +551,9 @@ class HumanState:
         return se3.compose(self.kinematics.joint_poses.index_select(-2, joints), local)
 
     def _memoised(self, key: str, compute: Callable[[], torch.Tensor]) -> torch.Tensor:
-        if torch.compiler.is_compiling():  # Dynamo cannot trace the inference-mode check: the trace computes instead
+        if (
+            torch.compiler.is_compiling()
+        ):  # Dynamo cannot trace the inference-mode check: the trace computes instead
             return compute()
         key = f"{key}/{torch.is_inference_mode_enabled()}/{torch.is_grad_enabled()}"
         if key not in self._memo:
@@ -461,10 +580,15 @@ def _attach(
     parents = _resolve_parents(entries, spec.joint_names, spec.parts)
     vertex_ids = tuple(int(vertex) for vertex, _ in entries.values())
     placements = _frame_local_placements(
-        bake.rest_vertices, bake.rest_joint_translations, spec.faces, vertex_ids, parents
+        bake.rest_vertices,
+        bake.rest_joint_translations,
+        spec.faces,
+        vertex_ids,
+        parents,
     )
     frames = [
-        (name, spec.joint_names[parent], placement) for name, parent, placement in zip(entries, parents, placements)
+        (name, spec.joint_names[parent], placement)
+        for name, parent, placement in zip(entries, parents, placements)
     ]
     model = spec.rig.build_model(spec, frames=frames)
     resolved = ContactFrames(
@@ -477,7 +601,11 @@ def _attach(
 
 
 def _checked_groups(
-    values: Tensors, widths: Mapping[str, int], exemplar: torch.Tensor, *, require_all: bool = True
+    values: Tensors,
+    widths: Mapping[str, int],
+    exemplar: torch.Tensor,
+    *,
+    require_all: bool = True,
 ) -> dict[str, torch.Tensor]:
     """Validate group tensors against ``widths``; fill omitted groups with zeros when ``require_all``."""
     out: dict[str, torch.Tensor] = {}
@@ -487,9 +615,13 @@ def _checked_groups(
             if require_all:
                 out[name] = exemplar.new_zeros((width,))
             continue
-        out[name] = check_tensor(name, value, shape=(width,), dtype=exemplar.dtype, device=exemplar.device)
+        out[name] = check_tensor(
+            name, value, shape=(width,), dtype=exemplar.dtype, device=exemplar.device
+        )
     if require_all and out:
-        batch = check_broadcast(**{name: value.shape[:-1] for name, value in out.items()})
+        batch = check_broadcast(
+            **{name: value.shape[:-1] for name, value in out.items()}
+        )
         out = {name: value.expand(*batch, widths[name]) for name, value in out.items()}
     return out
 
@@ -510,10 +642,21 @@ def _density(density: str | float | torch.Tensor, spec: FamilySpec) -> torch.Ten
         value = exemplar.new_tensor(float(density))
     elif isinstance(density, torch.Tensor) and density.is_floating_point():
         if density.shape not in ((), (parts.count,)):
-            raise ShapeError(f"density must be a () or ({parts.count},) tensor; got {tuple(density.shape)}")
-        value = check_tensor("density", density, shape=(), dtype=exemplar.dtype, device=exemplar.device, owner="spec")
+            raise ShapeError(
+                f"density must be a () or ({parts.count},) tensor; got {tuple(density.shape)}"
+            )
+        value = check_tensor(
+            "density",
+            density,
+            shape=(),
+            dtype=exemplar.dtype,
+            device=exemplar.device,
+            owner="spec",
+        )
     else:
-        raise TypeError("density must be a table name, a positive real number, a floating torch.Tensor or None")
+        raise TypeError(
+            "density must be a table name, a positive real number, a floating torch.Tensor or None"
+        )
     if not bool(torch.isfinite(value).all()) or bool((value <= 0).any()):
         raise ArgumentError("density must contain only finite positive values")
     return value

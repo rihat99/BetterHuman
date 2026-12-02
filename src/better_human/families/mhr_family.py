@@ -77,7 +77,9 @@ def mhr(
     path = weight_path("MHR", f"converted/mhr_lod{lod}.npz", path=path)
     arrays = load_model_npz(path, MHR_SCHEMA, exclude_fields=excluded)
     if int(arrays["lod"]) != lod:
-        raise FormatError(f"the MHR archive holds lod {int(arrays['lod'])}, expected lod {lod}; pass lod= or its path")
+        raise FormatError(
+            f"the MHR archive holds lod {int(arrays['lod'])}, expected lod {lod}; pass lod= or its path"
+        )
 
     def floats(name: str) -> torch.Tensor:
         return arrays[name].to(device=device, dtype=dtype)
@@ -91,12 +93,24 @@ def mhr(
         )
         corrective = MLPCorrective(first_layer, floats("corrective_output_weights"))
     # Parts: the segmentation groups but ``zero_weight``; a vertex joins the group of its strongest skin joint.
-    skin_weights, skin_indices = floats("skin_weights"), arrays["skin_indices"].to(device)
-    kept = [group for group, name in enumerate(arrays["segmentation_group_names"]) if name != "zero_weight"]
+    skin_weights, skin_indices = (
+        floats("skin_weights"),
+        arrays["skin_indices"].to(device),
+    )
+    kept = [
+        group
+        for group, name in enumerate(arrays["segmentation_group_names"])
+        if name != "zero_weight"
+    ]
     joint_groups = arrays["segmentation_joint_group_indices"].tolist()
     if not set(kept) <= set(joint_groups):
-        raise FormatError("every MHR segmentation group but zero_weight must contain a joint")
-    joint_parts = torch.tensor([kept.index(group) if group in kept else -1 for group in joint_groups], device=device)
+        raise FormatError(
+            "every MHR segmentation group but zero_weight must contain a joint"
+        )
+    joint_parts = torch.tensor(
+        [kept.index(group) if group in kept else -1 for group in joint_groups],
+        device=device,
+    )
     part_ids = joint_parts[segment_vertices(skin_weights, skin_indices)]
     if bool((part_ids < 0).any()):
         raise FormatError("MHR positive skin weights unexpectedly map to zero_weight")
@@ -106,7 +120,9 @@ def mhr(
     part_joints = tuple(joint_groups.index(group) for group in kept)
     density_tables = shipped_density_tables()
     try:
-        categories = tuple(_DENSITY_CATEGORIES[joint_names[joint]] for joint in part_joints)
+        categories = tuple(
+            _DENSITY_CATEGORIES[joint_names[joint]] for joint in part_joints
+        )
     except KeyError as error:
         raise FormatError(
             f"{path}: the part of joint {error.args[0]!r} has no MHR density category; "
@@ -123,7 +139,9 @@ def mhr(
         skin_indices=skin_indices,
         identity_bases={
             "identity": floats("identity_basis"),
-            "proportions": template.new_zeros(len(template), 3, len(rig.proportion_columns)),
+            "proportions": template.new_zeros(
+                len(template), 3, len(rig.proportion_columns)
+            ),
         },
         stream_bases={"expression": floats("expression_basis")} if expression else {},
         corrective=corrective,
@@ -141,7 +159,11 @@ def _dense_weight_from_sparse(
     sparse_mask: torch.Tensor,
 ) -> torch.Tensor:
     """Bake coordinate-list values into one immutable dense weight matrix."""
-    if sparse_indices.dtype != torch.long or sparse_indices.ndim != 2 or sparse_indices.shape[0] != 2:
+    if (
+        sparse_indices.dtype != torch.long
+        or sparse_indices.ndim != 2
+        or sparse_indices.shape[0] != 2
+    ):
         raise FormatError("sparse_indices must be an int64 tensor with shape (2, K)")
     if sparse_values.ndim != 1 or sparse_values.shape[0] != sparse_indices.shape[1]:
         raise FormatError("sparse_values must have shape (K,) matching sparse_indices")

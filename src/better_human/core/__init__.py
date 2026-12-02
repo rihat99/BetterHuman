@@ -5,7 +5,14 @@ from .contact_frames import ContactFrames, vertex_normals
 from .human_model import HumanModel, HumanState, Identity
 from .rig import Rig, RigBake
 from .skinning import blend_shapes, linear_blend_skinning, skin_affines, top_k_skin
-from .spec import Corrective, FamilySpec, Landmarks, LinearCorrective, MLPCorrective, Parts
+from .spec import (
+    Corrective,
+    FamilySpec,
+    Landmarks,
+    LinearCorrective,
+    MLPCorrective,
+    Parts,
+)
 
 __all__ = [
     "ClassicFormat",

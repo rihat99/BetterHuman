@@ -26,16 +26,25 @@ if TYPE_CHECKING:
 class RigBake:
     """Identity-dependent kinematic values of one bake; leading dims are the identity batch ``I...``."""
 
-    joint_placements: torch.Tensor  #: ``(I..., nj, 7)`` for the BetterRobot model (joint 0 is the universe).
-    rest_vertices: torch.Tensor  #: ``(I..., V, 3)`` skinning rest mesh, root at the origin.
-    rest_joint_translations: torch.Tensor  #: ``(I..., J, 3)`` native joints in the skinning rest frame.
+    joint_placements: (
+        torch.Tensor
+    )  #: ``(I..., nj, 7)`` for the BetterRobot model (joint 0 is the universe).
+    rest_vertices: (
+        torch.Tensor
+    )  #: ``(I..., V, 3)`` skinning rest mesh, root at the origin.
+    rest_joint_translations: (
+        torch.Tensor
+    )  #: ``(I..., J, 3)`` native joints in the skinning rest frame.
     #: ``(I..., J, 3, 4)`` affine from the rest frame into each native joint's frame; skinning composes the world joint
     #: transforms with it (``skin_affines``).
     inverse_bind_affines: torch.Tensor
     root_offset: torch.Tensor  #: ``(I..., 3)`` root from the native origin; ``transl + root_offset`` places the root.
 
     def __repr__(self) -> str:
-        vertices, joints = self.rest_vertices.shape[-2], self.rest_joint_translations.shape[-2]
+        vertices, joints = (
+            self.rest_vertices.shape[-2],
+            self.rest_joint_translations.shape[-2],
+        )
         return (
             f"RigBake(batch={tuple(self.root_offset.shape[:-1])}, vertices={vertices}, joints={joints}, "
             f"dtype={self.root_offset.dtype}, device={self.root_offset.device})"
@@ -46,7 +55,9 @@ class Rig(ABC):
     """The behaviour of a family: its BetterRobot model, its bake, its joint numbering and its corrective features."""
 
     @abstractmethod
-    def build_model(self, spec: FamilySpec, *, frames: Sequence[tuple[str, str, torch.Tensor]]) -> Model:
+    def build_model(
+        self, spec: FamilySpec, *, frames: Sequence[tuple[str, str, torch.Tensor]]
+    ) -> Model:
         """BetterRobot model in ``spec``'s dtype and device, bodies named after ``spec.joint_names``.
 
         ``frames`` are operational frames ``(name, parent joint name, placement (7,))`` to attach; a rig that cannot
@@ -55,7 +66,12 @@ class Rig(ABC):
 
     @abstractmethod
     def bake(
-        self, spec: FamilySpec, model: Model, *, shaped_vertices: torch.Tensor, identity: Mapping[str, torch.Tensor]
+        self,
+        spec: FamilySpec,
+        model: Model,
+        *,
+        shaped_vertices: torch.Tensor,
+        identity: Mapping[str, torch.Tensor],
     ) -> RigBake:
         """The bake of ``shaped_vertices (I..., V, 3)`` (template plus identity blend shapes) and the group values."""
 
@@ -65,7 +81,12 @@ class Rig(ABC):
 
     @abstractmethod
     def corrective_features(
-        self, spec: FamilySpec, model: Model, *, q: torch.Tensor, identity: Mapping[str, torch.Tensor]
+        self,
+        spec: FamilySpec,
+        model: Model,
+        *,
+        q: torch.Tensor,
+        identity: Mapping[str, torch.Tensor],
     ) -> torch.Tensor:
         """``(..., P)`` features the corrective reads, from ``q (..., nq)``.
 
@@ -73,7 +94,9 @@ class Rig(ABC):
         shape (STAR, SUPR) can read them.
         """
 
-    def joint_transforms(self, spec: FamilySpec, model: Model, *, kinematics: KinematicState) -> torch.Tensor:
+    def joint_transforms(
+        self, spec: FamilySpec, model: Model, *, kinematics: KinematicState
+    ) -> torch.Tensor:
         """``(..., J, 3, 4)`` world ``[R | p]`` of the native joints: by default BetterRobot's joint transforms.
 
         Positions are BetterRobot's joint translations; a rig only post-processes rotations BetterRobot cannot model.
@@ -94,7 +117,9 @@ class Rig(ABC):
         """``(..., nj, 7)`` placements for shifted rest joints; ``None`` (the default) when streams move no joint."""
         return None
 
-    def without_joints(self, spec: FamilySpec, dropped: Sequence[int]) -> FamilySpec | None:
+    def without_joints(
+        self, spec: FamilySpec, dropped: Sequence[int]
+    ) -> FamilySpec | None:
         """``spec`` without the terminal subtrees rooted at native joints ``dropped``, or ``None`` (the default).
 
         ``None`` means the rig cannot drop joints; ``families.drop_joints`` then raises.
@@ -108,7 +133,9 @@ def gravity(up_axis: str) -> tuple[float, float, float]:
     Raises :class:`~better_robot.exceptions.ArgumentError` for another ``up_axis``.
     """
     if up_axis not in _UP_AXES:
-        raise ArgumentError(f"up_axis={up_axis!r} is not one of {list(_UP_AXES)}; pass a sign and an axis, e.g. '+y'")
+        raise ArgumentError(
+            f"up_axis={up_axis!r} is not one of {list(_UP_AXES)}; pass a sign and an axis, e.g. '+y'"
+        )
     sign, axis = up_axis[0], "xyz".index(up_axis[1])
     value = -9.81 if sign == "+" else 9.81
     return tuple(value if i == axis else 0.0 for i in range(3))

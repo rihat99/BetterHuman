@@ -41,5 +41,7 @@ def mhr_data() -> dict[str, np.ndarray]:
         "corrective_first_layer_indices": np.zeros((2, 53136), dtype=np.int64),
         "corrective_first_layer_weights": np.zeros(53136, dtype=np.float32),
         "corrective_first_layer_mask": np.zeros((3000, 750), dtype=np.bool_),
-        "corrective_output_weights": np.zeros((3000, vertex_count * 3), dtype=np.float32),
+        "corrective_output_weights": np.zeros(
+            (3000, vertex_count * 3), dtype=np.float32
+        ),
     }

@@ -29,7 +29,9 @@ HAND_DIM = 45
 def _parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("model_path", type=Path, help="SMPL+H .npz (AMASS layout)")
-    parser.add_argument("output_dir", type=Path, help="Directory for per-case .npz files")
+    parser.add_argument(
+        "output_dir", type=Path, help="Directory for per-case .npz files"
+    )
     return parser.parse_args()
 
 
@@ -94,7 +96,9 @@ def _case_grid() -> dict[str, dict[str, torch.Tensor]]:
     for index in range(RANDOM_CASES):
         axes = _axis_angles(generator, 52)
         cases[f"random_{index:02d}"] = _case(
-            betas=torch.randn(NUM_BETAS, generator=generator, dtype=torch.float64).clamp(-2.0, 2.0),
+            betas=torch.randn(
+                NUM_BETAS, generator=generator, dtype=torch.float64
+            ).clamp(-2.0, 2.0),
             global_orient=axes[0],
             body_pose=axes[1:22].flatten(),
             left_hand_pose=axes[22:37].flatten(),
@@ -104,7 +108,11 @@ def _case_grid() -> dict[str, dict[str, torch.Tensor]]:
 
     pose = _axis_angles(generator, 51).flatten()
     body_pose, left_hand_pose, right_hand_pose = pose[:63], pose[63:108], pose[108:]
-    for name, beta in (("beta_zero", 0.0), ("beta_plus_two", 2.0), ("beta_minus_two", -2.0)):
+    for name, beta in (
+        ("beta_zero", 0.0),
+        ("beta_plus_two", 2.0),
+        ("beta_minus_two", -2.0),
+    ):
         cases[name] = _case(
             betas=torch.full((NUM_BETAS,), beta, dtype=torch.float64),
             body_pose=body_pose,

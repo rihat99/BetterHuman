@@ -35,7 +35,10 @@ def test_docs_pages_tell_no_history() -> None:
     found = []
     for page in [REPO / "README.md", *sorted((REPO / "docs").rglob("*.md"))]:
         relative = page.relative_to(REPO).as_posix()
-        found += [f"{relative}: {' '.join(match[0].split())}" for match in HISTORY.finditer(page.read_text())]
+        found += [
+            f"{relative}: {' '.join(match[0].split())}"
+            for match in HISTORY.finditer(page.read_text())
+        ]
     assert found == [], "state what holds now instead:\n  " + "\n  ".join(found)
 
 
@@ -68,17 +71,30 @@ README_FAMILIES: dict[str, Callable[[Path], bh.FamilySpec]] = {
 
 
 def test_the_readme_family_table_lists_every_family() -> None:
-    families = [row[0] for row in _table((REPO / "README.md").read_text(), "| family | loader |")]
+    families = [
+        row[0]
+        for row in _table((REPO / "README.md").read_text(), "| family | loader |")
+    ]
     assert families == list(README_FAMILIES)
 
 
 @pytest.mark.parametrize(
     "family",
-    [pytest.param(name, marks=pytest.mark.licensed) if name in ("MHR", "SOMA") else name for name in README_FAMILIES],
+    [
+        pytest.param(name, marks=pytest.mark.licensed)
+        if name in ("MHR", "SOMA")
+        else name
+        for name in README_FAMILIES
+    ],
 )
-def test_the_readme_family_table_gives_each_familys_groups(family: str, tmp_path: Path) -> None:
+def test_the_readme_family_table_gives_each_familys_groups(
+    family: str, tmp_path: Path
+) -> None:
     """The identity and stream groups of a row are those of the spec the family's default loader gives."""
-    rows = {row[0]: row for row in _table((REPO / "README.md").read_text(), "| family | loader |")}
+    rows = {
+        row[0]: row
+        for row in _table((REPO / "README.md").read_text(), "| family | loader |")
+    }
     spec = README_FAMILIES[family](tmp_path)
     assert (_ticked(rows[family][2]), _ticked(rows[family][3])) == (
         list(spec.identity_groups),
@@ -92,11 +108,23 @@ class _Asked(Exception):
 
 #: Each loader and the options that choose its file: every file of the layout table is one of these calls.
 LAYOUT_LOADERS: dict[str, tuple[Callable[..., Any], list[dict[str, Any]]]] = {
-    "SMPL": (bh.families.smpl, [{"gender": gender} for gender in ("neutral", "male", "female")]),
-    "SMPL-H": (bh.families.smplh, [{"gender": gender} for gender in ("neutral", "male", "female")]),
-    "SMPL-X": (bh.families.smplx, [{"gender": gender} for gender in ("neutral", "male", "female")]),
+    "SMPL": (
+        bh.families.smpl,
+        [{"gender": gender} for gender in ("neutral", "male", "female")],
+    ),
+    "SMPL-H": (
+        bh.families.smplh,
+        [{"gender": gender} for gender in ("neutral", "male", "female")],
+    ),
+    "SMPL-X": (
+        bh.families.smplx,
+        [{"gender": gender} for gender in ("neutral", "male", "female")],
+    ),
     "MANO": (bh.families.mano, [{"side": side} for side in ("right", "left")]),
-    "FLAME": (bh.families.flame, [{"gender": gender} for gender in ("generic", "male", "female")]),
+    "FLAME": (
+        bh.families.flame,
+        [{"gender": gender} for gender in ("generic", "male", "female")],
+    ),
     "MHR": (bh.families.mhr, [{"lod": lod} for lod in range(7)]),
     "SOMA": (bh.families.soma, [{}]),
 }
@@ -108,11 +136,21 @@ def _expand(pattern: str) -> list[str]:
     if match is None:
         return [pattern]
     first, _, last = match[1].partition("..")
-    choices = [str(value) for value in range(int(first), int(last) + 1)] if last else match[1].split(",")
-    return [path for choice in choices for path in _expand(pattern[: match.start()] + choice + pattern[match.end() :])]
+    choices = (
+        [str(value) for value in range(int(first), int(last) + 1)]
+        if last
+        else match[1].split(",")
+    )
+    return [
+        path
+        for choice in choices
+        for path in _expand(pattern[: match.start()] + choice + pattern[match.end() :])
+    ]
 
 
-def test_the_weights_layout_is_where_each_loader_looks(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_the_weights_layout_is_where_each_loader_looks(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     """Each row's folder and files are the ``io.weight_path(folder, file)`` calls of its loader, over its options."""
 
     def asked(folder: str, filename: str, *, path: object = None) -> Path:
@@ -120,7 +158,9 @@ def test_the_weights_layout_is_where_each_loader_looks(monkeypatch: pytest.Monke
 
     for module in (smpl_family, mhr_family, soma_family):
         monkeypatch.setattr(module, "weight_path", asked)
-    rows = _table((REPO / "docs" / "install.md").read_text(), "| Family | Folder | File |")
+    rows = _table(
+        (REPO / "docs" / "install.md").read_text(), "| Family | Folder | File |"
+    )
     assert [row[0] for row in rows] == list(LAYOUT_LOADERS)
     for family, folder, files in rows:
         loader, options = LAYOUT_LOADERS[family]
@@ -129,5 +169,9 @@ def test_the_weights_layout_is_where_each_loader_looks(monkeypatch: pytest.Monke
             with pytest.raises(_Asked) as call:
                 loader(**option)
             calls.add(call.value.args)
-        listed = {(_ticked(folder)[0], path) for pattern in _ticked(files) for path in _expand(pattern)}
+        listed = {
+            (_ticked(folder)[0], path)
+            for pattern in _ticked(files)
+            for path in _expand(pattern)
+        }
         assert listed == calls, family

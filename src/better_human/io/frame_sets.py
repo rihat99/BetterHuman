@@ -49,7 +49,9 @@ def read_frame_set(path: str | Path) -> dict[str, tuple[int, str | None]]:
     return _frames(data, source=str(path))
 
 
-def write_frame_set(path: str | Path, frames: Mapping[str, tuple[int, str | None]]) -> None:
+def write_frame_set(
+    path: str | Path, frames: Mapping[str, tuple[int, str | None]]
+) -> None:
     """Write ``frames`` (name -> ``(vertex_id, joint_name | None)``) as a version-1 frame-set file.
 
     A vertex id is any integer >= 0 (``int``, ``numpy.int64``, ...). The entries pass the reader's checks before
@@ -63,12 +65,17 @@ def write_frame_set(path: str | Path, frames: Mapping[str, tuple[int, str | None
                 f"write_frame_set: frame {name!r} must be a pair (vertex_id, joint_name | None), got {value!r}"
             )
     checked = {
-        str(name): _entry(str(name), {"vertex_id": vertex, "joint_name": joint}, str(path))
+        str(name): _entry(
+            str(name), {"vertex_id": vertex, "joint_name": joint}, str(path)
+        )
         for name, (vertex, joint) in frames.items()
     }
     payload = {
         **header(FRAME_SET),
-        "frames": {name: {"vertex_id": vertex, "joint_name": joint} for name, (vertex, joint) in checked.items()},
+        "frames": {
+            name: {"vertex_id": vertex, "joint_name": joint}
+            for name, (vertex, joint) in checked.items()
+        },
     }
     temporary = path.with_name(f"{path.name}.tmp")
     temporary.write_text(json.dumps(payload, indent=2) + "\n")
@@ -81,15 +88,24 @@ def shipped_frame_set(name: str) -> dict[str, tuple[int, str | None]]:
     Raises :class:`~better_robot.exceptions.UnknownNameError` listing the shipped names for an unknown ``name``.
     """
     assets = resources.files(__package__) / "assets"
-    shipped = sorted(entry.name.removesuffix(".json") for entry in assets.iterdir() if entry.name.endswith(".json"))
+    shipped = sorted(
+        entry.name.removesuffix(".json")
+        for entry in assets.iterdir()
+        if entry.name.endswith(".json")
+    )
     if name not in shipped:
         raise UnknownNameError("shipped frame set", name, valid=shipped)
-    return _frames(json.loads((assets / f"{name}.json").read_text()), source=f"shipped frame set {name!r}")
+    return _frames(
+        json.loads((assets / f"{name}.json").read_text()),
+        source=f"shipped frame set {name!r}",
+    )
 
 
 def _frames(data: object, *, source: str) -> dict[str, tuple[int, str | None]]:
     if not isinstance(data, Mapping):
-        raise FormatError(f"{source}: a frame set is a JSON object, got {type(data).__name__}. {FIX}")
+        raise FormatError(
+            f"{source}: a frame set is a JSON object, got {type(data).__name__}. {FIX}"
+        )
     if "format" not in data and not all(_is_v0_entry(value) for value in data.values()):
         raise FormatError(
             f"{source}: names no format and is not a version-0 frame set ({{name: vertex | {{vertex, joint}}}}). {FIX}"
@@ -111,10 +127,20 @@ def _is_v0_entry(value: object) -> bool:
 
 def _entry(name: str, value: object, source: str) -> tuple[int, str | None]:
     if not isinstance(value, Mapping):
-        raise FormatError(f"{source}: frame {name!r} must be {{vertex_id, joint_name}}, got {value!r}. {FIX}")
+        raise FormatError(
+            f"{source}: frame {name!r} must be {{vertex_id, joint_name}}, got {value!r}. {FIX}"
+        )
     vertex, joint = value.get("vertex_id"), value.get("joint_name")
-    if isinstance(vertex, bool) or not isinstance(vertex, numbers.Integral) or vertex < 0:
-        raise FormatError(f"{source}: frame {name!r}: vertex id {vertex!r} is not an int >= 0")
+    if (
+        isinstance(vertex, bool)
+        or not isinstance(vertex, numbers.Integral)
+        or vertex < 0
+    ):
+        raise FormatError(
+            f"{source}: frame {name!r}: vertex id {vertex!r} is not an int >= 0"
+        )
     if joint is not None and not isinstance(joint, str):
-        raise FormatError(f"{source}: frame {name!r}: joint_name {joint!r} is not a string or null")
+        raise FormatError(
+            f"{source}: frame {name!r}: joint_name {joint!r} is not a string or null"
+        )
     return int(vertex), joint

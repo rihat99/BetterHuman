@@ -20,6 +20,10 @@ def mhr_to_smplx_mapping(
     The table is MHR's ``mhr2smplx_mapping.npz`` (Apache-2.0), shipped unchanged; ``barycentric`` is cast to ``dtype``.
     """
     with np.load(_MAPPING, allow_pickle=False) as mapping:
-        triangle_ids = torch.as_tensor(mapping["triangle_ids"], dtype=torch.long, device=device)
-        barycentric = torch.as_tensor(mapping["baryc_coords"], dtype=dtype, device=device)
+        triangle_ids = torch.as_tensor(
+            mapping["triangle_ids"], dtype=torch.long, device=device
+        )
+        barycentric = torch.as_tensor(
+            mapping["baryc_coords"], dtype=dtype, device=device
+        )
     return triangle_ids, barycentric

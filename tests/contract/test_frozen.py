@@ -22,7 +22,13 @@ from better_robot.exceptions import ArgumentError
 import better_human as bh
 from tests.support.synthetic import flame_spec
 
-PACKAGES = ["better_human", "better_human.core", "better_human.families", "better_human.io", "better_human.mass"]
+PACKAGES = [
+    "better_human",
+    "better_human.core",
+    "better_human.families",
+    "better_human.io",
+    "better_human.mass",
+]
 
 
 def _public_dataclasses() -> list[tuple[str, type]]:
@@ -36,9 +42,15 @@ def _public_dataclasses() -> list[tuple[str, type]]:
     return sorted(found.items())
 
 
-@pytest.mark.parametrize(("qualname", "cls"), _public_dataclasses(), ids=[name for name, _ in _public_dataclasses()])
+@pytest.mark.parametrize(
+    ("qualname", "cls"),
+    _public_dataclasses(),
+    ids=[name for name, _ in _public_dataclasses()],
+)
 def test_public_dataclass_is_frozen(qualname: str, cls: type) -> None:
-    assert cls.__dataclass_params__.frozen, f"{qualname} must be @dataclass(frozen=True)"
+    assert cls.__dataclass_params__.frozen, (
+        f"{qualname} must be @dataclass(frozen=True)"
+    )
 
 
 def _tensor_records() -> list[tuple[str, type]]:
@@ -50,10 +62,14 @@ def _tensor_records() -> list[tuple[str, type]]:
 
 
 def test_the_tensor_records_include_the_three_of_record_0001() -> None:
-    assert {bh.HumanModel, bh.Identity, bh.HumanState} <= {cls for _, cls in _tensor_records()}
+    assert {bh.HumanModel, bh.Identity, bh.HumanState} <= {
+        cls for _, cls in _tensor_records()
+    }
 
 
-@pytest.mark.parametrize(("qualname", "cls"), _tensor_records(), ids=[name for name, _ in _tensor_records()])
+@pytest.mark.parametrize(
+    ("qualname", "cls"), _tensor_records(), ids=[name for name, _ in _tensor_records()]
+)
 def test_tensor_records_compare_by_identity(qualname: str, cls: type) -> None:
     assert not cls.__dataclass_params__.eq, f"{qualname} must set eq=False"
     assert cls.__eq__ is object.__eq__ and cls.__hash__ is object.__hash__
@@ -66,7 +82,9 @@ def _mapping_fields(record: object, path: str) -> list[tuple[str, Mapping]]:
         if isinstance(value, Mapping) and not item.name.startswith("_"):
             found.append((f"{path}.{item.name}", value))
             found += [
-                (f"{path}.{item.name}[{key!r}]", inner) for key, inner in value.items() if isinstance(inner, Mapping)
+                (f"{path}.{item.name}[{key!r}]", inner)
+                for key, inner in value.items()
+                if isinstance(inner, Mapping)
             ]
     return found
 
@@ -75,12 +93,26 @@ def _mapping_fields(record: object, path: str) -> list[tuple[str, Mapping]]:
 def test_every_mapping_field_is_read_only(tmp_path: Path) -> None:
     human = bh.HumanModel.from_spec(flame_spec(tmp_path), density=None)
     identity = human.bake(betas=torch.zeros(100, dtype=torch.float64))
-    state = identity.forward(human.model.q_neutral, {"expression": torch.zeros(50, dtype=torch.float64)})
-    records = {"spec": human.spec, "spec.parts": human.spec.parts, "human": human, "identity": identity, "state": state}
-    mappings = [found for path, record in records.items() for found in _mapping_fields(record, path)]
-    assert {"spec.identity_bases", "spec.parts.density_tables['Dempster']", "human.stream_joint_bases"} <= {
-        path for path, _ in mappings
+    state = identity.forward(
+        human.model.q_neutral, {"expression": torch.zeros(50, dtype=torch.float64)}
+    )
+    records = {
+        "spec": human.spec,
+        "spec.parts": human.spec.parts,
+        "human": human,
+        "identity": identity,
+        "state": state,
     }
+    mappings = [
+        found
+        for path, record in records.items()
+        for found in _mapping_fields(record, path)
+    ]
+    assert {
+        "spec.identity_bases",
+        "spec.parts.density_tables['Dempster']",
+        "human.stream_joint_bases",
+    } <= {path for path, _ in mappings}
     for path, mapping in mappings:
         with pytest.raises(TypeError, match="does not support item assignment"):
             mapping["changed"] = None  # type: ignore[index]
@@ -88,7 +120,11 @@ def test_every_mapping_field_is_read_only(tmp_path: Path) -> None:
 
 
 @pytest.mark.slow
-def test_a_human_model_with_density_but_no_topology_cannot_be_built(tmp_path: Path) -> None:
+def test_a_human_model_with_density_but_no_topology_cannot_be_built(
+    tmp_path: Path,
+) -> None:
     human = bh.HumanModel.from_spec(flame_spec(tmp_path), density=None)
-    with pytest.raises(ArgumentError, match="density and part_topology are both None or both set"):
+    with pytest.raises(
+        ArgumentError, match="density and part_topology are both None or both set"
+    ):
         dataclasses.replace(human, density=torch.tensor(1000.0, dtype=torch.float64))

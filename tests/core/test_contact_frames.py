@@ -27,7 +27,9 @@ CONTACTS_PATH = REPO_ROOT / "tests" / "support" / "contacts.json"
 def body() -> bh.HumanModel:
     """Neutral SMPL-X with hands, no face, and the authored contact frames."""
     return bh.HumanModel.from_spec(
-        bh.families.smplx(weight_path("smplx", "SMPLX_NEUTRAL.npz"), face=False, num_betas=10),
+        bh.families.smplx(
+            weight_path("smplx", "SMPLX_NEUTRAL.npz"), face=False, num_betas=10
+        ),
         contact_frames=bh.io.read_frame_set(CONTACTS_PATH),
     )
 
@@ -35,7 +37,9 @@ def body() -> bh.HumanModel:
 def _frame_poses(identity: bh.Identity) -> torch.Tensor:
     """World poses ``(..., 12, 7)`` of the body's contact frames at the identity's neutral pose."""
     frame_ids = torch.tensor(identity.human.contact_frames.frame_ids, dtype=torch.long)
-    return identity.forward(identity.model.q_neutral).frame_poses.index_select(-2, frame_ids)
+    return identity.forward(identity.model.q_neutral).frame_poses.index_select(
+        -2, frame_ids
+    )
 
 
 @pytest.mark.licensed
@@ -45,9 +49,13 @@ def test_frames_are_appended_in_authored_order(body: bh.HumanModel) -> None:
     assert body.model.nframes == body.model.nbodies + len(authored)
     assert contact_frames.names == tuple(authored)
     assert body.model.frame_names[body.model.nbodies :] == tuple(authored)
-    assert contact_frames.frame_ids == tuple(range(body.model.nbodies, body.model.nbodies + len(authored)))
+    assert contact_frames.frame_ids == tuple(
+        range(body.model.nbodies, body.model.nbodies + len(authored))
+    )
     # The ids are assigned by formula at build time; they must match the robot's own table.
-    assert contact_frames.frame_ids == tuple(body.model.frame_id(name) for name in authored)
+    assert contact_frames.frame_ids == tuple(
+        body.model.frame_id(name) for name in authored
+    )
 
 
 @pytest.mark.licensed
@@ -61,15 +69,21 @@ def test_explicit_joint_name_wins_over_argmax_skinning(body: bh.HumanModel) -> N
 
 
 @pytest.mark.licensed
-@pytest.mark.parametrize("name", ["toe_under_left", "heel_right", "palm_left", "finger_left"])
-def test_null_joint_falls_back_to_argmax_skinning(body: bh.HumanModel, name: str) -> None:
+@pytest.mark.parametrize(
+    "name", ["toe_under_left", "heel_right", "palm_left", "finger_left"]
+)
+def test_null_joint_falls_back_to_argmax_skinning(
+    body: bh.HumanModel, name: str
+) -> None:
     parents = dict(zip(body.contact_frames.names, body.contact_frames.parent_joints))
     vertices = dict(zip(body.contact_frames.names, body.contact_frames.vertex_ids))
     assert parents[name] == int(body.spec.parts.ids[vertices[name]])
 
 
 @pytest.mark.licensed
-def test_rest_pose_frames_sit_on_their_vertex_with_the_normal_as_z(body: bh.HumanModel) -> None:
+def test_rest_pose_frames_sit_on_their_vertex_with_the_normal_as_z(
+    body: bh.HumanModel,
+) -> None:
     identity = body.bake()
     poses = _frame_poses(identity)
     vertices = torch.tensor(body.contact_frames.vertex_ids, dtype=torch.long)
@@ -81,7 +95,9 @@ def test_rest_pose_frames_sit_on_their_vertex_with_the_normal_as_z(body: bh.Huma
 
 @pytest.mark.licensed
 def test_shape_rebake_moves_frames_onto_the_new_vertices(body: bh.HumanModel) -> None:
-    shaped = body.bake(betas=torch.randn(10, generator=torch.Generator().manual_seed(0)) * 0.5)
+    shaped = body.bake(
+        betas=torch.randn(10, generator=torch.Generator().manual_seed(0)) * 0.5
+    )
     vertices = torch.tensor(body.contact_frames.vertex_ids, dtype=torch.long)
     targets = shaped.rest_vertices[vertices]
     # The shape must actually move these vertices, or the test proves nothing.
@@ -95,7 +111,9 @@ def test_shape_rebake_moves_frames_onto_the_new_vertices(body: bh.HumanModel) ->
 
 @pytest.mark.licensed
 def test_shape_rebake_is_batched(body: bh.HumanModel) -> None:
-    shaped = body.bake(betas=torch.randn(3, 10, generator=torch.Generator().manual_seed(1)) * 0.5)
+    shaped = body.bake(
+        betas=torch.randn(3, 10, generator=torch.Generator().manual_seed(1)) * 0.5
+    )
     assert shaped.model.frame_placements.shape == (3, body.model.nframes, 7)
 
     poses = _frame_poses(shaped)
@@ -106,7 +124,10 @@ def test_shape_rebake_is_batched(body: bh.HumanModel) -> None:
 @pytest.mark.licensed
 def test_body_without_contact_frames_keeps_only_body_frames() -> None:
     plain = bh.HumanModel.from_spec(
-        bh.families.smplx(weight_path("smplx", "SMPLX_NEUTRAL.npz"), face=False, num_betas=10), density=None
+        bh.families.smplx(
+            weight_path("smplx", "SMPLX_NEUTRAL.npz"), face=False, num_betas=10
+        ),
+        density=None,
     )
     assert plain.contact_frames is None
     assert plain.model.nframes == plain.model.nbodies
@@ -115,7 +136,9 @@ def test_body_without_contact_frames_keeps_only_body_frames() -> None:
 
 @pytest.mark.licensed
 def test_unknown_explicit_joint_name_raises() -> None:
-    with pytest.raises(UnknownNameError, match=r"unknown parent joint 'not_a_joint' \(52 valid names\)"):
+    with pytest.raises(
+        UnknownNameError, match=r"unknown parent joint 'not_a_joint' \(52 valid names\)"
+    ):
         bh.HumanModel.from_spec(
             bh.families.smplx(weight_path("smplx", "SMPLX_NEUTRAL.npz"), face=False),
             density=None,
@@ -129,17 +152,32 @@ def flame(tmp_path_factory: pytest.TempPathFactory) -> bh.FamilySpec:
     return flame_spec(tmp_path_factory.mktemp("flame"))
 
 
-@pytest.mark.parametrize("vertex", [-1, 5023, True, np.int64(-1)], ids=["negative", "past_the_mesh", "bool", "numpy"])
-def test_a_vertex_outside_the_mesh_is_refused(flame: bh.FamilySpec, vertex: int) -> None:
+@pytest.mark.parametrize(
+    "vertex",
+    [-1, 5023, True, np.int64(-1)],
+    ids=["negative", "past_the_mesh", "bool", "numpy"],
+)
+def test_a_vertex_outside_the_mesh_is_refused(
+    flame: bh.FamilySpec, vertex: int
+) -> None:
     # The frame-set reader cannot know the mesh; the first place that does checks every id.
-    with pytest.raises(ArgumentError, match=r"'tip': vertex id .* is not an int in \[0, 5023\)"):
-        bh.HumanModel.from_spec(flame, density=None, contact_frames={"tip": (vertex, None)})
+    with pytest.raises(
+        ArgumentError, match=r"'tip': vertex id .* is not an int in \[0, 5023\)"
+    ):
+        bh.HumanModel.from_spec(
+            flame, density=None, contact_frames={"tip": (vertex, None)}
+        )
 
 
-def test_any_integer_vertex_id_takes_its_parent_from_the_name_or_the_skinning(flame: bh.FamilySpec) -> None:
+def test_any_integer_vertex_id_takes_its_parent_from_the_name_or_the_skinning(
+    flame: bh.FamilySpec,
+) -> None:
     frames = {"a": (np.int64(1), None), "b": (np.int32(3), "jaw")}
     human = bh.HumanModel.from_spec(flame, density=None, contact_frames=frames)
-    assert human.contact_frames.parent_joints == (int(flame.parts.ids[1]), flame.joint_id("jaw"))
+    assert human.contact_frames.parent_joints == (
+        int(flame.parts.ids[1]),
+        flame.joint_id("jaw"),
+    )
 
 
 def test_a_frame_without_a_joint_rides_the_joint_of_its_vertexs_part() -> None:
@@ -148,16 +186,24 @@ def test_a_frame_without_a_joint_rides_the_joint_of_its_vertexs_part() -> None:
     the head joint (15), a crown frame rode joint 1, ``left_hip``."""
     spec = random_weight_spec("smpl")
     head = spec.joint_id("head")
-    ids = (spec.parts.ids == head).long()  # part 1: the head's skinning region; part 0: the rest, on the pelvis
+    ids = (
+        spec.parts.ids == head
+    ).long()  # part 1: the head's skinning region; part 0: the rest, on the pelvis
     spec = replace(spec, parts=Parts(ids, (0, head), (None, None), {}))
     vertex = int(torch.nonzero(ids)[0])
     frames, named = {"crown": (vertex, None)}, {"crown": (vertex, "head")}
     human = bh.HumanModel.from_spec(spec, density=None, contact_frames=frames)
     assert human.contact_frames.parent_joints == (head,)
     identity = human.bake()
-    tangent = 0.3 * torch.randn(identity.model.nv, generator=torch.Generator().manual_seed(0))
-    state = identity.forward(integrate(identity.model, identity.model.q_neutral, tangent))
-    torch.testing.assert_close(state.contact_frame_poses(frames), state.contact_frame_poses(named))
+    tangent = 0.3 * torch.randn(
+        identity.model.nv, generator=torch.Generator().manual_seed(0)
+    )
+    state = identity.forward(
+        integrate(identity.model, identity.model.q_neutral, tangent)
+    )
+    torch.testing.assert_close(
+        state.contact_frame_poses(frames), state.contact_frame_poses(named)
+    )
 
 
 @pytest.mark.licensed
@@ -190,14 +236,20 @@ def test_a_cuda_bake_of_two_people_in_deterministic_mode_places_each_ones_frames
     land in any other tensor."""
     cpu, cuda = (
         bh.HumanModel.from_spec(
-            random_weight_spec("smplx", num_betas=10, face=False, dtype=torch.float64, device=device),
+            random_weight_spec(
+                "smplx", num_betas=10, face=False, dtype=torch.float64, device=device
+            ),
             contact_frames=SMPLX_FRAMES,
         )
         for device in ("cpu", "cuda")
     )
-    betas = torch.randn(2, 1, 10, generator=torch.Generator().manual_seed(0), dtype=torch.float64)
+    betas = torch.randn(
+        2, 1, 10, generator=torch.Generator().manual_seed(0), dtype=torch.float64
+    )
     expected = cpu.bake(betas=betas)
-    monkeypatch.setenv("CUBLAS_WORKSPACE_CONFIG", ":4096:8")  # deterministic mode refuses cuBLAS without it
+    monkeypatch.setenv(
+        "CUBLAS_WORKSPACE_CONFIG", ":4096:8"
+    )  # deterministic mode refuses cuBLAS without it
     enabled, warn_only = (
         torch.are_deterministic_algorithms_enabled(),
         torch.is_deterministic_algorithms_warn_only_enabled(),
@@ -209,6 +261,14 @@ def test_a_cuda_bake_of_two_people_in_deterministic_mode_places_each_ones_frames
         torch.use_deterministic_algorithms(enabled, warn_only=warn_only)  # noqa: TID251 - restores the caller's mode
     for person in range(2):
         torch.testing.assert_close(
-            identity.model.frame_placements[person].cpu(), expected.model.frame_placements[person], rtol=0, atol=1e-9
+            identity.model.frame_placements[person].cpu(),
+            expected.model.frame_placements[person],
+            rtol=0,
+            atol=1e-9,
         )
-        torch.testing.assert_close(identity.root_offset[person].cpu(), expected.root_offset[person], rtol=0, atol=1e-9)
+        torch.testing.assert_close(
+            identity.root_offset[person].cpu(),
+            expected.root_offset[person],
+            rtol=0,
+            atol=1e-9,
+        )

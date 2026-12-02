@@ -21,15 +21,32 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 
 def _run(out: Path, *arguments: str) -> dict[str, Any]:
     """The runner's JSON after ``--timing-only`` with ``arguments``, in a child with the internal checks off."""
-    command = [sys.executable, str(REPO_ROOT / "benchmarks" / "run.py"), "--timing-only", "--repeats", "3"]
+    command = [
+        sys.executable,
+        str(REPO_ROOT / "benchmarks" / "run.py"),
+        "--timing-only",
+        "--repeats",
+        "3",
+    ]
     command += [*arguments, "--out", str(out)]
     env = {**os.environ, "BETTER_ROBOT_INTERNAL_CHECKS": "0"}
-    for name in ("MALLOC_MMAP_THRESHOLD_", "MALLOC_TRIM_THRESHOLD_"):  # set, they would stop the fixed-allocator rerun
+    for name in (
+        "MALLOC_MMAP_THRESHOLD_",
+        "MALLOC_TRIM_THRESHOLD_",
+    ):  # set, they would stop the fixed-allocator rerun
         env.pop(name, None)
     completed = subprocess.run(
-        command, cwd=REPO_ROOT, env=env, capture_output=True, text=True, timeout=600, check=False
+        command,
+        cwd=REPO_ROOT,
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=600,
+        check=False,
     )
-    assert completed.returncode == 0, completed.stdout[-2000:] + completed.stderr[-2000:]
+    assert completed.returncode == 0, (
+        completed.stdout[-2000:] + completed.stderr[-2000:]
+    )
     return json.loads(out.read_text())
 
 
@@ -38,26 +55,66 @@ def test_runner_times_a_counter_row_with_its_context(tmp_path: Path) -> None:
     meta, (row,) = result["meta"], result["rows"]
     assert row["row"] == "fk_vertices/smplx/B1"
     assert {"median_ms", "min_ms", "page_faults", "loadavg"} <= row.keys()
-    assert {"commit", "dirty", "command", "torch", "device_name", "env", "loadavg_start", "loadavg_end"} <= meta.keys()
+    assert {
+        "commit",
+        "dirty",
+        "command",
+        "torch",
+        "device_name",
+        "env",
+        "loadavg_start",
+        "loadavg_end",
+    } <= meta.keys()
 
 
 def test_rows_the_run_does_not_measure_stop_it(tmp_path: Path) -> None:
     """A ``--rows`` id that names no row of the mode measured nothing, and the gate passed with 0 problems."""
-    command = [sys.executable, str(REPO_ROOT / "benchmarks" / "run.py"), "--counters-only", "--rows", "no/such/row"]
+    command = [
+        sys.executable,
+        str(REPO_ROOT / "benchmarks" / "run.py"),
+        "--counters-only",
+        "--rows",
+        "no/such/row",
+    ]
     command += ["--out", str(tmp_path / "run.json")]
     env = {**os.environ, "BETTER_ROBOT_INTERNAL_CHECKS": "0"}
     completed = subprocess.run(
-        command, cwd=REPO_ROOT, env=env, capture_output=True, text=True, timeout=600, check=False
+        command,
+        cwd=REPO_ROOT,
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=600,
+        check=False,
     )
-    assert completed.returncode == 1, completed.stdout[-2000:] + completed.stderr[-2000:]
-    assert "--rows names rows this run does not measure: ['no/such/row']" in completed.stderr
+    assert completed.returncode == 1, (
+        completed.stdout[-2000:] + completed.stderr[-2000:]
+    )
+    assert (
+        "--rows names rows this run does not measure: ['no/such/row']"
+        in completed.stderr
+    )
 
 
 @pytest.mark.licensed
-def test_licensed_rows_time_a_large_batch_with_both_allocators_and_a_load(tmp_path: Path) -> None:
+def test_licensed_rows_time_a_large_batch_with_both_allocators_and_a_load(
+    tmp_path: Path,
+) -> None:
     sweep_row, load_row = "SMPL/fk/B1024/default", "load/soma"
-    result = _run(tmp_path / "run.json", "--licensed", "--batches", "1024", "--rows", f"{sweep_row},{load_row}")
+    result = _run(
+        tmp_path / "run.json",
+        "--licensed",
+        "--batches",
+        "1024",
+        "--rows",
+        f"{sweep_row},{load_row}",
+    )
     rows = {row["row"]: row for row in result["rows"]}
     assert rows.keys() == {sweep_row, load_row}
-    assert {"median_ms", "page_faults", "fixed_malloc_median_ms", "fixed_malloc_page_faults"} <= rows[sweep_row].keys()
+    assert {
+        "median_ms",
+        "page_faults",
+        "fixed_malloc_median_ms",
+        "fixed_malloc_page_faults",
+    } <= rows[sweep_row].keys()
     assert {"median_ms", "raw_read_ms", "ratio"} <= rows[load_row].keys()

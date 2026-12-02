@@ -39,7 +39,9 @@ RGB = tuple[float, float, float]
 
 #: BetterRobot's ``LIGHT`` with ``+y`` up (SMPL, SMPL-X, MANO, FLAME, SOMA and MHR stand along ``+y``) and a body
 #: colour as the first hue, the one ``mesh_layer`` and the first ``RobotVisual`` of a viewer draw in.
-HUMAN_THEME: Final[Theme] = replace(LIGHT, up="+y", hues=((0.85, 0.72, 0.62), *LIGHT.hues))
+HUMAN_THEME: Final[Theme] = replace(
+    LIGHT, up="+y", hues=((0.85, 0.72, 0.62), *LIGHT.hues)
+)
 
 # How far, at q_neutral, a native joint may sit from its model joint and a skin affine from the identity (float32).
 _BIND_ATOL = 1e-5
@@ -67,11 +69,17 @@ def skin(identity: Identity) -> Skin:
         )
     with torch.no_grad():
         rest = identity.forward(identity.model.q_neutral)
-        joints = rest.kinematics.joint_poses.index_select(-2, human.joint_ids)  # (J, 7) model joints, native order
+        joints = rest.kinematics.joint_poses.index_select(
+            -2, human.joint_ids
+        )  # (J, 7) model joints, native order
         native, affines = rest.joint_transforms, rest.skin_affines  # (J, 3, 4) each
-        bound = torch.eye(3, 4, dtype=affines.dtype, device=affines.device).expand_as(affines)  # [I | 0]
+        bound = torch.eye(3, 4, dtype=affines.dtype, device=affines.device).expand_as(
+            affines
+        )  # [I | 0]
         follows = (
-            torch.allclose(native[..., :3], so3.to_matrix(joints[..., 3:]), atol=_BIND_ATOL)
+            torch.allclose(
+                native[..., :3], so3.to_matrix(joints[..., 3:]), atol=_BIND_ATOL
+            )
             and torch.allclose(native[..., 3], joints[..., :3], atol=_BIND_ATOL)
             and torch.allclose(affines, bound, atol=_BIND_ATOL)
         )
@@ -82,7 +90,9 @@ def skin(identity: Identity) -> Skin:
         )
     weights = np.zeros((human.skin_matrix.shape[0], identity.model.njoints), np.float32)
     weights[:, _numpy(human.joint_ids)] = _numpy(human.skin_matrix)
-    return Skin(_numpy(identity.rest_vertices), _numpy(human.spec.faces), weights=weights)
+    return Skin(
+        _numpy(identity.rest_vertices), _numpy(human.spec.faces), weights=weights
+    )
 
 
 def mesh_layer(
@@ -112,7 +122,12 @@ def _bones(state: HumanState) -> np.ndarray:
     parents = state.identity.human.spec.parents
     children = [joint for joint, parent in enumerate(parents) if parent >= 0]
     joints = state.joint_translations
-    return _numpy(torch.stack((joints[..., children, :], joints[..., [parents[j] for j in children], :]), dim=-2))
+    return _numpy(
+        torch.stack(
+            (joints[..., children, :], joints[..., [parents[j] for j in children], :]),
+            dim=-2,
+        )
+    )
 
 
 def skeleton_layers(
@@ -129,7 +144,12 @@ def skeleton_layers(
 
 
 def forces_layer(
-    state: HumanState, frame_names: Sequence[str], *, forces: torch.Tensor, name: str = "forces", scale: float = 1e-3
+    state: HumanState,
+    frame_names: Sequence[str],
+    *,
+    forces: torch.Tensor,
+    name: str = "forces",
+    scale: float = 1e-3,
 ) -> ArrowsLayer:
     """World ``forces (T, C, 3)`` (or ``(C, 3)``) applied at the model frames ``frame_names (C,)``, drawn as arrows
     (``scale`` metres per newton).
@@ -139,7 +159,11 @@ def forces_layer(
     """
     if not isinstance(forces, torch.Tensor):
         raise TypeError(f"forces must be a torch.Tensor, got {type(forces).__name__}")
-    ids = torch.tensor([state.model.frame_id(frame) for frame in frame_names], dtype=torch.long, device=state.q.device)
+    ids = torch.tensor(
+        [state.model.frame_id(frame) for frame in frame_names],
+        dtype=torch.long,
+        device=state.q.device,
+    )
     if forces.shape[-2:] != (len(ids), 3):
         raise ShapeError(
             f"forces must be (T, C, 3) or (C, 3) with C = len(frame_names) = {len(ids)}, got {tuple(forces.shape)}"
@@ -171,21 +195,36 @@ def human_layers(
         layers.append(mesh_layer(state, color=theme.hues[0], opacity=opacity))
     elif mesh == "skinned":
         identity = state.identity
-        layers.append(RobotVisual(identity.model, state.q, name="mesh", skin=skin(identity), opacity=opacity))
+        layers.append(
+            RobotVisual(
+                identity.model,
+                state.q,
+                name="mesh",
+                skin=skin(identity),
+                opacity=opacity,
+            )
+        )
     elif mesh is not None:
         raise ArgumentError(f"mesh must be 'exact', 'skinned' or None, got {mesh!r}")
     if skeleton:
         layers.extend(skeleton_layers(state, theme=theme))
     if frames:
-        layers.append(FramesLayer("frames", _numpy(state.frame_poses), axes_length=0.05))
+        layers.append(
+            FramesLayer("frames", _numpy(state.frame_poses), axes_length=0.05)
+        )
     if forces:
         values = list(forces.values())
         if not all(isinstance(value, torch.Tensor) for value in values):
             raise TypeError("forces must map frame names to torch.Tensor values")
         steps = {value.shape[:-1] for value in values if value.ndim == 2}
-        if any(value.shape[-1:] != (3,) or value.ndim > 2 for value in values) or len(steps) > 1:
+        if (
+            any(value.shape[-1:] != (3,) or value.ndim > 2 for value in values)
+            or len(steps) > 1
+        ):
             shapes = {frame: tuple(value.shape) for frame, value in forces.items()}
-            raise ShapeError(f"forces must map frame names to (T, 3) or (3,) with one T, got {shapes}")
+            raise ShapeError(
+                f"forces must map frame names to (T, 3) or (3,) with one T, got {shapes}"
+            )
         stacked = torch.stack(torch.broadcast_tensors(*values), dim=-2)
         layers.append(forces_layer(state, list(forces), forces=stacked))
     return layers
@@ -209,9 +248,18 @@ class HumanView:
         theme: Theme = HUMAN_THEME,
         opacity: float = 1.0,
     ) -> None:
-        self.layers = human_layers(state, mesh=mesh, skeleton=skeleton, frames=frames, theme=theme, opacity=opacity)
+        self.layers = human_layers(
+            state,
+            mesh=mesh,
+            skeleton=skeleton,
+            frames=frames,
+            theme=theme,
+            opacity=opacity,
+        )
         if any(layer.nsteps != 1 for layer in self.layers):
-            raise ShapeError("HumanView takes the state of a single pose, not a clip: use human_layers for a clip")
+            raise ShapeError(
+                "HumanView takes the state of a single pose, not a clip: use human_layers for a clip"
+            )
 
     def __iter__(self) -> Iterator[Layer]:
         return iter(self.layers)
@@ -243,12 +291,18 @@ class HumanView:
                     f"draws {drawn.shape[1:]}"
                 )
         viewer = self.layers[0].viewer if self.layers else None
-        with nullcontext() if viewer is None else viewer.server.atomic():  # the browser draws the pose in one go
+        with (
+            nullcontext() if viewer is None else viewer.server.atomic()
+        ):  # the browser draws the pose in one go
             for layer, (drawn, value) in zip(self.layers, writes, strict=True):
                 if isinstance(layer, RobotVisual):
-                    layer.update(state.q)  # forward kinematics, then the visual redraws itself
+                    layer.update(
+                        state.q
+                    )  # forward kinematics, then the visual redraws itself
                 else:
-                    drawn[...] = value if isinstance(value, np.ndarray) else _numpy(value)
+                    drawn[...] = (
+                        value if isinstance(value, np.ndarray) else _numpy(value)
+                    )
                     layer.redraw()
 
 

@@ -43,10 +43,14 @@ def random_weight_arrays(family: str) -> dict[str, torch.Tensor | np.ndarray]:
 def random_weight_spec(family: str, **options: Any) -> bh.FamilySpec:
     """``bh.families.<family>(<family>_random.npz, **options)``: the full loader on the arrays read once per session."""
     with mock.patch.object(smpl_family, "load_model_npz", _read_once):
-        return getattr(bh.families, family)(ARCHIVES / f"{family}_random.npz", **options)
+        return getattr(bh.families, family)(
+            ARCHIVES / f"{family}_random.npz", **options
+        )
 
 
 @cache
 def random_weight_smplx() -> bh.HumanModel:
     """The random SMPL-X archive with Dempster part inertias and :data:`SMPLX_FRAMES`, built once per session."""
-    return bh.HumanModel.from_spec(random_weight_spec("smplx"), contact_frames=SMPLX_FRAMES)
+    return bh.HumanModel.from_spec(
+        random_weight_spec("smplx"), contact_frames=SMPLX_FRAMES
+    )
