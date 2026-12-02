@@ -20,8 +20,8 @@ class FamilyTable:
     Attributes:
         name: The family name.
         joint_names: The native joint names, in native order.
-        file_pattern: The file under `$BETTERHUMAN_MODELS_DIR/<folder>/`, with
-            `{gender}` or `{side}` placeholders.
+        file_pattern: The file under `$BETTERHUMAN_MODELS_DIR/<folder>/`, with a
+            placeholder such as `{gender}`, `{gender_lower}` or `{side}`.
         folder: The family's folder under `$BETTERHUMAN_MODELS_DIR`.
         num_vertices: The vertex count of the authored mesh. The loader reads a file
             of exactly this many, so the shipped landmarks, contact frames and
