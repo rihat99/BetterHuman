@@ -1,12 +1,15 @@
-"""The enforcement matrix of the contracts index equals the rules' ``Enforcement:`` paragraphs (BetterRobot C-DOC-3).
+"""The contracts index's matrix equals the rules' enforcement paragraphs.
 
-Each ``## H-<AREA>-<n> ... (MUST|SHOULD)`` heading of ``docs/contracts/rules.md`` has a paragraph starting with
-``Enforcement:`` that names its enforcers, test paths (``tests/...py``, optionally ``::test_name``); the row of
-``docs/contracts/index.md``'s matrix for that rule carries exactly the same set. Every rule has an enforcer and
-every cited test exists, in the matrix and in the table of BetterRobot rules alike (each of its rows names a test): a
-plan or a reviewer's eye is not a check. Every module of ``tests/contract/`` is cited by the index, so a contract test
-always names its rule. A strength word appears on a contracts page only in a rule's heading, so no rule escapes the
-matrix without an ID.
+This is BetterRobot's rule C-DOC-3. Each `## H-<AREA>-<n> ... (MUST|SHOULD)` heading of
+`docs/contracts/rules.md` has a paragraph starting with `Enforcement:` that names its
+enforcers: test paths (`tests/...py`, optionally `::test_name`). The row of
+`docs/contracts/index.md`'s matrix for that rule carries exactly the same set.
+
+Every rule has an enforcer and every cited test exists, in the matrix and in the table
+of BetterRobot rules alike (each of its rows names a test): a plan or a reviewer's eye
+is not a check. Every module of `tests/contract/` is cited by the index, so a contract
+test always names its rule. A strength word appears on a contracts page only in a
+rule's heading, so no rule escapes the matrix without an ID.
 """
 
 from __future__ import annotations
@@ -24,6 +27,7 @@ STRENGTH = re.compile(r"\b(?:MUST|SHOULD)\b")
 
 
 def _enforcers(text: str) -> set[str]:
+    """Return each test a text cites: its path, plus `::test_name` when it names one."""
     return {
         f"{m['path']}::{m['name']}" if m["name"] else m["path"]
         for m in TEST.finditer(text)
@@ -31,26 +35,33 @@ def _enforcers(text: str) -> set[str]:
 
 
 def _page_rules() -> dict[str, set[str]]:
-    """Rule id -> the enforcers its ``Enforcement:`` paragraph names."""
+    """Map each rule id to the enforcers its `Enforcement:` paragraph names."""
     text = RULES.read_text()
     heads = list(RULE.finditer(text))
+
     rules = {}
     for i, head in enumerate(heads):
-        body = text[
-            head.end() : heads[i + 1].start() if i + 1 < len(heads) else len(text)
-        ]
+        # A rule's body runs to the next rule heading or to the end of the page.
+        start = head.end()
+        end = heads[i + 1].start() if i + 1 < len(heads) else len(text)
+        body = text[start:end]
+
         paragraph = next(
             (p for p in body.split("\n\n") if p.startswith("Enforcement:")), ""
         )
         rules[head["id"]] = _enforcers(paragraph)
+
     return rules
 
 
 def _index_section(title: str) -> str:
-    return INDEX.read_text().split(f"## {title}\n", 1)[1].split("\n## ", 1)[0]
+    """Return the index's section titled `title`, up to the next section."""
+    text = INDEX.read_text()
+    return text.split(f"## {title}\n", 1)[1].split("\n## ", 1)[0]
 
 
 def _matrix_rows() -> dict[str, set[str]]:
+    """Map each rule id to the enforcers of its row in the enforcement matrix."""
     rows = re.findall(
         r"^\| (H-[A-Z]+-\d+) \| (.*) \|$",
         _index_section("Enforcement matrix"),
@@ -60,15 +71,23 @@ def _matrix_rows() -> dict[str, set[str]]:
 
 
 def test_every_rule_is_in_the_matrix_with_the_same_enforcers() -> None:
-    """The matrix row of each rule names the enforcers its page names, and the matrix has no other row."""
+    """Each rule's matrix row names the enforcers its page names.
+
+    The matrix has no other row.
+    """
     assert _matrix_rows() == _page_rules()
 
 
 def test_every_rule_has_an_enforcer_that_exists() -> None:
-    """A rule names at least one test, and every test the index or the rules page cites exists."""
+    """Every rule names a test, and every cited test exists.
+
+    A rule names at least one test, and every test the index or the rules page cites
+    exists.
+    """
     assert all(_page_rules().values()), [
         rule for rule, enforcers in _page_rules().items() if not enforcers
     ]
+
     missing = []
     for match in TEST.finditer(RULES.read_text() + INDEX.read_text()):
         target = REPO / match["path"]
@@ -87,16 +106,18 @@ def test_every_betterrobot_row_has_an_enforcer() -> None:
         _index_section("BetterRobot rules that hold here"),
         re.M,
     )
-    unenforced = [
-        rule for rule, cell in rows[1:] if not _enforcers(cell)
-    ]  # rows[0] is the header
+    # rows[0] is the header.
+    unenforced = [rule for rule, cell in rows[1:] if not _enforcers(cell)]
     assert rows[1:] and not unenforced, (
         f"name the test that enforces each of these rows: {unenforced}"
     )
 
 
 def test_every_contract_test_is_cited_by_the_index() -> None:
-    """A module of ``tests/contract/`` is in the matrix or in the table of BetterRobot rules."""
+    """Every module of `tests/contract/` is cited by the index.
+
+    Each is in the matrix or in the table of BetterRobot rules.
+    """
     cited = {match["path"] for match in TEST.finditer(INDEX.read_text())}
     modules = {
         path.relative_to(REPO).as_posix()
