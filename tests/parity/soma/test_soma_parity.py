@@ -74,7 +74,7 @@ def soma_goldens() -> Path:
 
 @lru_cache(maxsize=2)
 def _body(dtype: torch.dtype, correctives: bool) -> HumanModel:
-    """Return the mid SOMA body without inertias, built once per dtype and setting."""
+    """Return the mid SOMA body without inertias, cached per dtype and setting."""
     spec = families.soma(
         weight_path("SOMA", "soma_mid.npz"), correctives=correctives, dtype=dtype
     )
@@ -196,9 +196,9 @@ def test_bake_matches_upstream_rest_shape_and_bind(
             coefficients, rest_shape, expected = (
                 torch.from_numpy(golden[name]).to(dtype) for name in names
             )
+        identity = body.bake(shape=coefficients)
 
         # [R | t] of the inverse bind; the bind is [R^T | -R^T t].
-        identity = body.bake(shape=coefficients)
         inverse_bind = identity.inverse_bind_affines
         bind = torch.cat(
             (

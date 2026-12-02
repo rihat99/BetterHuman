@@ -136,6 +136,7 @@ def _model(
 ) -> bh.HumanModel:
     """Return the model of a source, family, dtype and option set, built once."""
     key = (source, family, dtype, stream_joints, *sorted(options.items()))
+
     if key not in _MODELS:
         if source == "random":
             spec = random_weight_spec(family, dtype=dtype, **options)
@@ -186,6 +187,7 @@ def _errors(
         human = _model(
             source, family, dtype, _options(golden), stream_joints=stream_joints
         )
+
         fields = {field.name for field in dataclasses.fields(classic_type)} & set(
             golden.files
         )
@@ -224,6 +226,7 @@ def test_every_random_weight_joint_moves_with_shape(family: str) -> None:
         )
         motion = torch.linalg.vector_norm(joint_bases, dim=(1, 2))
         still = torch.nonzero(motion < MIN_JOINT_SHAPE_MOTION).flatten().tolist()
+
         assert not still, (
             f"{family}: joints {still} move less than "
             f"{MIN_JOINT_SHAPE_MOTION} m per unit {group} coefficient, so the "
@@ -255,7 +258,7 @@ def test_parity(source: str, family: str, case: str, dtype: torch.dtype) -> None
 
 @pytest.mark.licensed
 def test_smplx_static_joints_are_approximate() -> None:
-    """SMPL-X with static joints is approximate: its error stays in (1e-5, 2e-3) m.
+    """Static SMPL-X joints are approximate, with an error in (1e-5, 2e-3) m.
 
     `stream_joints=False` keeps the expression-free joints. Measured on
     `expression_plus_two` (float64), the joint error is 1.17e-3 m and the vertex error
@@ -270,4 +273,5 @@ def test_smplx_static_joints_are_approximate() -> None:
             stream_joints=False,
         )
     )
+
     assert 1e-5 < error < 2e-3, f"static-joint error {error:.3e}"
