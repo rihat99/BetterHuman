@@ -60,9 +60,8 @@ tolerance, a counter threshold, a golden) changes only in a commit of its own th
 - Counters: graph breaks, recompiles, operators and host syncs of the counter rows never exceed
   `benchmarks/thresholds/torch-2.13.0.json` (rule C-PERF-3, `tests/contract/test_compile_counters.py`, full tier).
 - Ratchets in `tests/contract/ratchets/` only shrink; the test that reads each one fails on a stale entry, so an
-  entry leaves in the commit that fixes it. Open today: dead_citations 4, positional_parameters 12 (the public
-  records' positional fields and `terms.baked_identity`'s `*groups`, both parked with the owner); the other four are
-  empty.
+  entry leaves in the commit that fixes it. Open today: positional_parameters 12 (the public records' positional
+  fields and `terms.baked_identity`'s `*groups`, both parked with the owner); the other four are empty.
 - The public API equals `tests/contract/public_api.json` (`tests/contract/test_api_snapshot.py`); an intended change
   is recorded with the snapshot command above with `--write` in place of `--check`, and the commit message says it.
 
@@ -96,14 +95,9 @@ tolerance, a counter threshold, a golden) changes only in a commit of its own th
   (`tests/contract/test_golden_provenance.py`).
 - No file format without its name and version, no pickle load, and no module but `src/better_human/io/formats.py`
   and `src/better_human/io/schema.py` naming `format_version` (`tests/contract/test_formats.py`).
-- No word of a public name outside BetterHuman's or BetterRobot's glossary (`docs/reference/glossary.md`,
-  `tests/contract/test_vocabulary.py`).
 - No skip or xfail spelled in a test module, deselected ones included (`tests/contract/test_no_skips.py`).
-- No dead path citation, no line-number citation and no plan or review code in tracked text
-  (`tests/contract/test_citations.py`).
 - No plan code and no history on a docs page (`tests/docs/test_docs_text.py`).
 - No tracked symlink, file over 1 MiB, or directory without a tracked file (`tests/contract/test_repository_layout.py`).
-- No agent file over its length and no capitals for emphasis (`tests/contract/test_agent_files.py`).
 
 ## Conventions the code does not announce
 

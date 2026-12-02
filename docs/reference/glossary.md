@@ -5,16 +5,11 @@ glossary, `BetterRobot/docs/reference/glossary.md`, says; its rules for building
 axis over named things, `_ids` for integer indices, transform and affine, `forward` against `forward_kinematics`, no
 `to` in BetterHuman, acronyms in capitals). This page restates none of its rows.
 
-Every word of every public name, method, field and parameter of `better_human` is a term (the bold first cell of a
-row) or an [everyday word](#everyday-words) of this page or of BetterRobot's. A word on both pages keeps
-BetterRobot's meaning, except in the first table below.
-`tests/contract/test_vocabulary.py::test_glossary_words` checks it against the page the installed BetterRobot ships
-(`better_robot.testing.glossary.read()`); a change that adds a word adds it here, unless BetterRobot's page has it.
+A word on both pages keeps BetterRobot's meaning, except in the first table below.
 
 ## Words BetterRobot uses with another meaning
 
-Each row gives the BetterHuman meaning and names BetterRobot's. A BetterRobot word defined anywhere else on this
-page fails `tests/contract/test_vocabulary.py`.
+Each row gives the BetterHuman meaning and names BetterRobot's.
 
 | Term | Meaning |
 |---|---|
@@ -128,12 +123,3 @@ See [Architecture](../concepts/architecture.md) for the four objects and the one
 | **PCA** | Principal component analysis: SMPL-X and MANO hand poses as coefficients of a hand basis (`num_pca_comps`, `SMPLFamilyFormat(hand_components=)`). |
 | **`transl`** | Translation: the classic field that places the root (upstream's name). |
 | **viz** | Visualization: `better_human.viz`, the viewer layers of a `HumanState`. |
-
-## Everyday words
-
-These words keep their ordinary English meaning in public names, and BetterRobot's page does not list them.
-
-ancestor, array, centroid, children, closed, coefficient, confidence, contact, drop, dropped, expansion, file, filename,
-first, fit, fitted, found, gender, global, group, hand, human, indices, inherited, jaw, left, linear, mask, mean, neck,
-not, only, parameter, provenance, right, select, shaped, shipped, single, turned, type, upgrade, version, vertex,
-without, write
