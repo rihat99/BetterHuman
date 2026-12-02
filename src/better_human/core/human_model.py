@@ -342,10 +342,11 @@ class Identity:
         spec = human.spec
         neutral = forward_kinematics(model, model.q_neutral)
         transforms = spec.rig.joint_transforms(spec, model, kinematics=neutral)
-        affines = skin_affines(transforms, self.inverse_bind_affines)
+        # The affines stay inline, so they are freed before part_inertias runs: as a
+        # named local they raised the CUDA memory peak of a bake with mass.
         vertices = linear_blend_skinning(
             self.rest_vertices,
-            affines,
+            skin_affines(transforms, self.inverse_bind_affines),
             weights=human.skin_matrix,
         )
 

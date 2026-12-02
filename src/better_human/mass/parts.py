@@ -306,8 +306,14 @@ def _face_moments(centered: torch.Tensor, faces: torch.Tensor) -> torch.Tensor:
     # float64 result left the oracle of tests/mass/test_inertia.py by more than its
     # tolerance.
     shifted = (volume6 * corners).add_(first)
-    products = corners.unsqueeze(-3) * shifted.unsqueeze(-4)
-    second = products.sum(dim=-2, keepdim=True).flatten(-4, -3)  # (B, 9, 1, F)
+
+    # One expression, so the (B, 3, 3, 3, F) product is freed before torch.cat: as a
+    # named local it raised the CUDA memory peak of a bake with mass.
+    second = (
+        (corners.unsqueeze(-3) * shifted.unsqueeze(-4))
+        .sum(dim=-2, keepdim=True)
+        .flatten(-4, -3)
+    )  # (B, 9, 1, F)
     return torch.cat((volume6, first, second), dim=-3)
 
 
