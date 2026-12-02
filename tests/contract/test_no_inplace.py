@@ -1,10 +1,12 @@
-"""Principles 1.4 and 2.6: no public call mutates a tensor its caller holds.
+"""No public call mutates a tensor its caller holds (principles 1.4, 2.6).
 
-Each case calls one public entry point on the random-weight SMPL-X archive: ``HumanModel.from_spec``, ``bake``,
-``forward`` with a stream, every public property and method of ``HumanState``, ``from_classic``, ``to_classic``,
-the function of every term of ``better_human.terms`` and ``core.vertex_normals``. Every tensor reachable from the arguments (the pose, the
-streams, the classic fields, the term values, and the tensor fields of the records passed in, their memos included)
-keeps its version counter and its values.
+Each case calls one public entry point on the random-weight SMPL-X archive:
+`HumanModel.from_spec`, `bake`, `forward` with a stream, every public property and
+method of `HumanState`, `from_classic`, `to_classic`, the function of every term of
+`better_human.terms` and `core.vertex_normals`. Every tensor reachable from the
+arguments keeps its version counter and its values. These are the pose, the streams,
+the classic fields, the term values, and the tensor fields of the records passed in,
+their memos included.
 """
 
 from __future__ import annotations
@@ -26,40 +28,45 @@ from tests.support.random_archives import (
 
 
 def _betas(*batch: int) -> torch.Tensor:
+    """Draw seeded identity values for a `batch` of subjects."""
     generator = torch.Generator().manual_seed(0)
-    return 0.3 * torch.randn(
-        *batch, random_weight_smplx().spec.identity_groups["betas"], generator=generator
-    )
+    width = random_weight_smplx().spec.identity_groups["betas"]
+    return 0.3 * torch.randn(*batch, width, generator=generator)
 
 
 def _pose(*batch: int) -> torch.Tensor:
+    """Draw a seeded configuration near the neutral one for `batch` bodies."""
     model = random_weight_smplx().model
     generator = torch.Generator().manual_seed(1)
-    return integrate(
-        model, model.q_neutral, 0.2 * torch.randn(*batch, model.nv, generator=generator)
-    )
+    tangent = 0.2 * torch.randn(*batch, model.nv, generator=generator)
+    return integrate(model, model.q_neutral, tangent)
 
 
 def _streams(*batch: int) -> dict[str, torch.Tensor]:
+    """Draw a seeded expression stream for a `batch` of bodies."""
     generator = torch.Generator().manual_seed(2)
     width = random_weight_smplx().spec.stream_groups["expression"]
     return {"expression": 0.3 * torch.randn(*batch, width, generator=generator)}
 
 
 def _identity() -> bh.Identity:
+    """Bake one subject of the random SMPL-X model."""
     return random_weight_smplx().bake(betas=_betas())
 
 
 def _state() -> bh.HumanState:
+    """Pose the subject in a batch of two, with an expression stream."""
     return _identity().forward(_pose(2), _streams(2))
 
 
 def _term(
     term: Callable[[], object], *values: object
 ) -> tuple[Callable[..., object], tuple[object, ...]]:
+    """Pair the function of the built term with the `values` to call it on."""
     return term().fn, values
 
 
+# Each case builds `(function, arguments)` when the test calls it.
 STATE_MEMBERS: dict[str, Callable[[bh.HumanState], object]] = {
     "joint_poses": lambda state: state.joint_poses,
     "joint_translations": lambda state: state.joint_translations,
@@ -73,6 +80,7 @@ STATE_MEMBERS: dict[str, Callable[[bh.HumanState], object]] = {
     "frame_poses": lambda state: state.frame_poses,
     "contact_frame_poses": lambda state: state.contact_frame_poses(SMPLX_FRAMES),
 }
+
 TERMS: dict[str, Callable[[], tuple[Callable[..., object], tuple[object, ...]]]] = {
     "baked_identity": lambda: _term(
         lambda: terms.baked_identity(random_weight_smplx()), _betas(2)
@@ -107,6 +115,7 @@ TERMS: dict[str, Callable[[], tuple[Callable[..., object], tuple[object, ...]]]]
         torch.ones(1, 4, 2, 3),
     ),
 }
+
 CASES: dict[str, Callable[[], tuple[Callable[..., object], tuple[object, ...]]]] = {
     "HumanModel.from_spec": lambda: (
         lambda spec: bh.HumanModel.from_spec(
@@ -146,12 +155,17 @@ CASES: dict[str, Callable[[], tuple[Callable[..., object], tuple[object, ...]]]]
 
 
 def _tensors(value: object, seen: set[int]) -> list[torch.Tensor]:
-    """Every tensor reachable from ``value`` through tensors, mappings, sequences and dataclass fields, each once."""
+    """List every tensor reachable from `value`, each once.
+
+    The walk goes through tensors, mappings, sequences and dataclass fields.
+    """
     if id(value) in seen:
         return []
     seen.add(id(value))
+
     if isinstance(value, torch.Tensor):
         return [value]
+
     if isinstance(value, Mapping):
         children = list(value.values())
     elif isinstance(value, tuple | list):
@@ -160,30 +174,37 @@ def _tensors(value: object, seen: set[int]) -> list[torch.Tensor]:
         children = [getattr(value, item.name) for item in dataclasses.fields(value)]
     else:
         return []
+
     return [tensor for child in children for tensor in _tensors(child, seen)]
 
 
 def test_every_state_member_and_term_has_a_case() -> None:
+    """Each public member of `HumanState` and each term has its case."""
     fields = {item.name for item in dataclasses.fields(bh.HumanState)}
     members = {
         name for name in vars(bh.HumanState) if name[0] != "_" and name not in fields
     }
+
     assert members == STATE_MEMBERS.keys()
     assert set(terms.__all__) == TERMS.keys()
 
 
 @pytest.mark.parametrize("name", sorted(CASES))
 def test_public_call_leaves_the_callers_tensors_untouched(name: str) -> None:
+    """The call keeps the version counter and the values of every input tensor."""
     function, arguments = CASES[name]()
     inputs = _tensors(arguments, set())
     assert inputs, f"{name}: no tensor reachable from its arguments"
+
     before = [(tensor._version, tensor.detach().clone()) for tensor in inputs]
     function(*arguments)
+
     changed = [
         tuple(tensor.shape)
         for tensor, (version, values) in zip(inputs, before, strict=True)
         if tensor._version != version or not torch.equal(tensor, values)
     ]
     assert not changed, (
-        f"{name} wrote into {len(changed)} of its callers' tensors, shapes {changed[:5]}"
+        f"{name} wrote into {len(changed)} of its callers' tensors, shapes "
+        f"{changed[:5]}"
     )
