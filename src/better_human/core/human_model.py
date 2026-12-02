@@ -8,13 +8,15 @@ and the grad mode (``"<key>/<torch.is_inference_mode_enabled()>/<torch.is_grad_e
 caller, and an inference tensor never serves a caller outside ``inference_mode``. ``Identity`` keeps the contact-frame
 placements of each frame set in ``_frame_placements``, keyed by the frames as given and the same two modes, so every
 pose of the identity reuses them (``HumanState.contact_frame_poses``). Dynamo cannot trace the inference-mode check,
-so under ``torch.compile`` a state's outputs are traced, not memoised, and the placements are read from the entry of an
-eager call outside ``inference_mode`` and never stored. Each memo is read and written only by its own class.
+so under ``torch.compile`` a state's outputs are traced, not memoised, and the placements are keyed as outside
+``inference_mode``: a miss computes them eagerly outside it and stores them, so a later compiled call, or an eager call
+outside ``inference_mode``, reuses them. Each memo is read and written only by its own class.
 """
 
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping
+from contextlib import nullcontext
 from dataclasses import dataclass, field
 from typing import final
 from numbers import Real
@@ -245,28 +247,38 @@ class Identity:
         """``(joints (N,), placements (I..., N, 7))`` of ``frames``: the model joint carrying each frame and its placement
         in that joint, checked and computed once per frame set, grad mode and inference mode
         (``HumanState.contact_frame_poses``)."""
-        spec = self.human.spec
         # A pose update reuses the placements: the rest mesh, the parents and the check depend on the frames alone. The
         # key holds each vertex id's type, so an entry the check would refuse never matches a checked one.
         entries = tuple((name, type(vertex), vertex, joint) for name, (vertex, joint) in frames.items())
-        # Dynamo cannot trace the inference-mode check, so a compiled call reads the entry of an eager call outside it,
-        # and stores none: inside inference_mode it would store inference tensors under that call's key.
-        compiling = torch.compiler.is_compiling()
-        key = (entries, torch.is_grad_enabled(), not compiling and torch.is_inference_mode_enabled())
-        if key in self._frame_placements:
-            return self._frame_placements[key]
-        parents = _resolve_parents(frames, spec.joint_names, spec.parts)
-        vertices = [int(vertex) for vertex, _ in frames.values()]
-        local = _frame_local_placements(self.rest_vertices, self.rest_joint_translations, spec.faces, vertices, parents)
-        if parents:
-            # The rig alone knows which bodies take contact frames: it builds the model from_spec would, or raises.
-            parent_names = [spec.joint_names[parent] for parent in parents]
-            spec.rig.build_model(spec, frames=list(zip(frames, parent_names, local[(0,) * (local.dim() - 2)])))
-        ids = torch.as_tensor(parents, dtype=torch.long, device=spec.device)
-        placements = (self.human.joint_ids.index_select(0, ids), local)
-        if not compiling:
-            self._frame_placements[key] = placements
-        return placements
+        # Dynamo cannot trace the inference-mode check, so a compiled call keys as outside inference_mode, and its miss
+        # computes eagerly outside it (_placements): each entry holds inference tensors only if its key says so.
+        inference = not torch.compiler.is_compiling() and torch.is_inference_mode_enabled()
+        key = (entries, torch.is_grad_enabled(), inference)
+        if key not in self._frame_placements:
+            self._frame_placements[key] = self._placements(frames, inference=inference)
+        return self._frame_placements[key]
+
+    @torch.compiler.disable  # eager under compile too: it reads the inference mode and the frame check's ids on the host
+    def _placements(
+        self, frames: Mapping[str, tuple[int, str | None]], *, inference: bool
+    ) -> tuple[torch.Tensor, torch.Tensor]:
+        """``_contact_placements``' value, made outside ``inference_mode`` unless ``inference``, in the caller's grad
+        mode."""
+        spec = self.human.spec
+        outside = torch.is_inference_mode_enabled() and not inference  # a compiled call inside inference_mode
+        grad = torch.is_grad_enabled()  # read first: leaving inference_mode turns grad mode on
+        with torch.inference_mode(False) if outside else nullcontext(), nullcontext() if grad else torch.no_grad():
+            parents = _resolve_parents(frames, spec.joint_names, spec.parts)
+            vertices = [int(vertex) for vertex, _ in frames.values()]
+            local = _frame_local_placements(
+                self.rest_vertices, self.rest_joint_translations, spec.faces, vertices, parents
+            )
+            if parents:
+                # The rig alone knows which bodies take contact frames: it builds the model from_spec would, or raises.
+                parent_names = [spec.joint_names[parent] for parent in parents]
+                spec.rig.build_model(spec, frames=list(zip(frames, parent_names, local[(0,) * (local.dim() - 2)])))
+            ids = torch.as_tensor(parents, dtype=torch.long, device=spec.device)
+            return self.human.joint_ids.index_select(0, ids), local
 
     def __repr__(self) -> str:
         return f"Identity({self.human.spec.name}, batch={tuple(self.root_offset.shape[:-1])})"

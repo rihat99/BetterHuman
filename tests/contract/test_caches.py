@@ -14,6 +14,7 @@ from __future__ import annotations
 import ast
 import dataclasses
 from pathlib import Path
+from unittest.mock import patch
 
 import pytest
 import torch
@@ -197,16 +198,19 @@ def test_an_inference_tensor_never_serves_a_call_outside_inference_mode() -> Non
     (vertices * weights).sum().backward()
 
 
-# The placements' model check (BetterRobot's joint order) calls heapq, which Dynamo warns about and runs eagerly.
 @pytest.mark.slow
-@pytest.mark.filterwarnings("ignore:Dynamo does not know how to trace the builtin `_heapq.heapify")
-def test_a_compiled_call_never_stores_placements() -> None:
-    """Dynamo cannot trace the inference-mode check, so a compiled call inside ``inference_mode`` stored its inference
-    tensors under the key of a call outside it, and a later eager ``no_grad`` read got them."""
+def test_a_compiled_call_stores_placements_made_outside_inference_mode() -> None:
+    """Dynamo cannot trace the inference-mode check, so a compiled call keys its placements as outside
+    ``inference_mode`` and computes a miss eagerly outside it. Computed in the trace, a call inside ``inference_mode``
+    stored its inference tensors under that key and a later eager ``no_grad`` read got them; storing none, a compiled
+    caller recomputed them on every call."""
     state = _state(grad=False)
     compiled = torch.compile(lambda state: state.contact_frame_poses(FRAMES), backend="eager")
     with torch.inference_mode():
         assert compiled(state).is_inference()
-    assert state.identity._frame_placements == {}
+    ((key, (_, local)),) = state.identity._frame_placements.items()
+    assert key[1:] == (False, False) and not local.is_inference()
     with torch.no_grad():
-        assert not state.identity._contact_placements(FRAMES)[1].is_inference()
+        assert state.identity._contact_placements(FRAMES)[1] is local
+        with patch.object(bh.Identity, "_placements", side_effect=AssertionError("computed again")):
+            compiled(state)
