@@ -1,6 +1,7 @@
-"""Command-line entry point: `python -m better_human.studio --data-root DIR`.
+"""Command-line entry point of the studio.
 
-The weights come from `io.models_dir()`.
+Run `python -m better_human.studio --data-root DIR`. The weights come from
+`io.models_dir()`.
 """
 
 from __future__ import annotations
