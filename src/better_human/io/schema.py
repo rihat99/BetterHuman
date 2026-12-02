@@ -1,4 +1,8 @@
-"""Declarative schemas for the archives BetterHuman reads (weight files, the shipped mass data): fields, shapes, dtypes."""
+"""Declarative schemas of the archives BetterHuman reads.
+
+A schema gives each field's shape and dtype. The archives are the weight files and
+the shipped mass data.
+"""
 
 from __future__ import annotations
 
@@ -10,9 +14,9 @@ import numpy as np
 
 from .formats import DENSITY_TABLES, MHR, SEGMENTATION, SOMA, FormatError
 
-#: Sentinel axis for the single derived width ``(num_joints - 1) * 9``.
+# Sentinel axis for the derived width `(num_joints - 1) * 9`.
 POSE_FEATURES = "(J-1)*9"
-#: Sentinel axis for flattened MHR vertex coordinates ``num_vertices * 3``.
+# Sentinel axis for flattened MHR vertex coordinates, `num_vertices * 3`.
 VERTEX_COORDINATES = "V*3"
 
 Axis = int | str
@@ -22,25 +26,35 @@ DTypeExpectation = str | tuple[str, ...]
 @final
 @dataclass(frozen=True)
 class FieldSpec:
-    """Expected shape and dtype for one logical model field."""
+    """The expected shape and dtype of one logical model field.
 
-    #: Per-axis size: an ``int`` literal, a named axis bound on first sighting,
-    #: or :data:`POSE_FEATURES` for the single derived width.
+    Attributes:
+        shape: The size of each axis: an int literal, a named axis bound on first
+            sighting, or `POSE_FEATURES` or `VERTEX_COORDINATES` for a derived width.
+        dtype: An accepted dtype name, a family ("floating", "integer" or "str"), or
+            a tuple of accepted alternatives.
+    """
+
     shape: tuple[Axis, ...]
-    #: Accepted dtype name, ``"floating"``/``"integer"``/``"str"`` family, or a
-    #: tuple of accepted alternatives.
     dtype: DTypeExpectation
 
 
 @final
 @dataclass(frozen=True)
 class ModelSchema:
-    """Required fields and any pre-bound axes for one model family."""
+    """The required fields and any pre-bound axes of one model family.
+
+    Attributes:
+        name: The family's name, which messages name.
+        fields: The spec of each required field, by field name.
+        dimensions: The size of each pre-bound named axis.
+        format: The `format` the file names (`better_human.io.formats`), or None for
+            vendor files that name none.
+    """
 
     name: str
     fields: Mapping[str, FieldSpec]
     dimensions: Mapping[str, int] = field(default_factory=dict)
-    #: The ``format`` the file names (:mod:`better_human.io.formats`); ``None`` for vendor files that name none.
     format: str | None = None
 
 
@@ -191,7 +205,8 @@ SOMA_SCHEMA = ModelSchema(
     dimensions={"V": 18056, "S": 128, "J": 110, "P": 78, "T": 32},
 )
 
-#: Closed part meshes over ``[vertices; joints]``: part ``p`` is ``faces[part_offsets[p]:part_offsets[p + 1]]``.
+# Closed part meshes over `[vertices; joints]`: part `p` is
+# `faces[part_offsets[p]:part_offsets[p + 1]]`.
 SEGMENTATION_SCHEMA = ModelSchema(
     name="segmentation",
     format=SEGMENTATION,
@@ -205,7 +220,8 @@ SEGMENTATION_SCHEMA = ModelSchema(
     },
 )
 
-#: Named density tables: ``densities[t, c]`` is table ``table_names[t]``'s kg/m³ for category ``categories[c]``.
+# Named density tables: `densities[t, c]` is table `table_names[t]`'s kg/m³ for
+# category `categories[c]`.
 DENSITY_TABLES_SCHEMA = ModelSchema(
     name="density_tables",
     format=DENSITY_TABLES,
@@ -226,9 +242,23 @@ def validate(
     *,
     source: str = "<mapping>",
 ) -> None:
-    """Validate required fields while allowing unknown vendor metadata; raises :class:`FormatError` naming the field."""
+    """Check that data holds every field of a schema, at its shape and dtype.
+
+    Unknown vendor metadata is allowed. A named axis takes its size from the schema's
+    dimensions, or else from the first field that shows it.
+
+    Args:
+        data: The fields of one archive.
+        schema: The fields and dimensions to check against.
+        source: The file named in messages.
+
+    Raises:
+        FormatError: A missing field, or a field of another rank, shape or dtype. The
+            message names the field.
+    """
     bindings = dict(schema.dimensions)
 
+    # First pass: every field is present at its rank, and binds its named axes.
     for name, spec in schema.fields.items():
         if name not in data:
             raise _validation_error(
@@ -238,6 +268,7 @@ def validate(
                 "missing",
                 schema,
             )
+
         array = np.asarray(data[name])
         if array.ndim != len(spec.shape):
             raise _validation_error(
@@ -249,6 +280,8 @@ def validate(
             )
         _bind_axes(array.shape, spec.shape, bindings, source, name, schema)
 
+    # Second pass: with every axis bound, check each full shape, derived widths
+    # included, and each dtype.
     for name, spec in schema.fields.items():
         _validate_array(np.asarray(data[name]), spec, bindings, source, name, schema)
 
@@ -262,11 +295,13 @@ def _bind_axes(
     schema: ModelSchema,
 ) -> None:
     for actual, expected in zip(actual_shape, expected_shape, strict=True):
+        # Literal sizes and derived widths are checked once every axis is bound.
         if not isinstance(expected, str) or expected in (
             POSE_FEATURES,
             VERTEX_COORDINATES,
         ):
             continue
+
         previous = bindings.setdefault(expected, actual)
         if previous != actual:
             raise _validation_error(
@@ -295,6 +330,7 @@ def _validate_array(
             f"shape {array.shape}",
             schema,
         )
+
     if not _dtype_matches(array.dtype, spec.dtype):
         raise _validation_error(
             source,
