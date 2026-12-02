@@ -40,14 +40,13 @@ family touches.
    family's from `tools/parity/smplx/make_random_archive.py`, so the full tier runs the parity.
 6. Tests. `tests/families/test_<family>.py` (sizes, root frame, batching, gradients) and the family's case in
    `tests/core/test_rig_properties.py`, `tests/io/test_archive_reader.py` and `tests/viz/test_layers.py`; a test
-   that reads the weights is marked `licensed`. The family's acronym in `ACRONYMS` of
-   `tests/contract/test_vocabulary.py`, every new word in `docs/reference/glossary.md`.
+   that reads the weights is marked `licensed`.
 7. Docs, in the same change: the parity test in the `Enforcement:` paragraph of H-PARITY-1 in
    `docs/contracts/rules.md` and in its row of `docs/contracts/index.md` (`tests/docs/test_contract_matrix.py`); the
    family in the weights layout of `docs/install.md`, the README's family table, `docs/index.md` and the rig list of
-   `docs/concepts/architecture.md`; every new layout another repository reads in
-   `docs/contracts/coupling-standard.md` and `tests/contract/coupling_standard_lines.txt`; a rig of its own gets a
-   load row in `LOADS` of `benchmarks/run.py`; then
+   `docs/concepts/architecture.md`; every new word in `docs/reference/glossary.md`; every new layout another
+   repository reads in `docs/contracts/coupling-standard.md` and `tests/contract/coupling_standard_lines.txt`; a rig
+   of its own gets a load row in `LOADS` of `benchmarks/run.py`; then
    `uv run python -m better_robot.testing.api_snapshot better_human tests/contract/public_api.json --write`, and the
    commit message names the new public names.
 8. Check: the fast tier, the full tier, then with the weights `uv run pytest tests/parity/<family> -q -m licensed`.

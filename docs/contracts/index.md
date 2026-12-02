@@ -47,7 +47,6 @@ appears outside a rule's heading on a contracts page.
 | C-ERR-2 errors from the `BetterRobotError` tree | `tests/contract/test_error_tree.py` |
 | C-PERF-3 the counters of the hot entry points do not grow: graph breaks, recompiles, top-level operators and host-syncing operators of the counter rows of `benchmarks/run.py` stay within `benchmarks/thresholds/torch-<version>.json`; marked `slow` | `tests/contract/test_compile_counters.py` |
 | C-NAME-2 descriptive names: the fields of `HumanModel`, `Identity` and `HumanState`, field by field | `tests/contract/test_api_snapshot.py` (the constructor fields, in order), `tests/contract/test_caches.py` (the late cache fields) |
-| principles 3.4, 3.5, 3.8 and 3.9, one vocabulary: one name per thing, acronyms in capitals, no vague module name, every word of every public name in BetterHuman's or BetterRobot's glossary | `tests/contract/test_vocabulary.py` |
 | C-API-4 joints named, not indexed; no module named like a function | `tests/contract/test_public_surface.py` |
 | the coupling standard | `tests/contract/test_coupling_standard.py` |
 | the test tiers: nothing skips | `tests/contract/test_no_skips.py`, `tests/contract/test_pytest_config.py` |
@@ -55,9 +54,7 @@ appears outside a rule's heading on a contracts page.
 | C-DOC-2 every docs snippet runs and its output is compared | `tests/docs/test_snippets.py` |
 | C-DOC-3 the enforcement matrix equals the rules | `tests/docs/test_contract_matrix.py` |
 | principle 7.7, the codemap is the edge table | `tests/docs/test_codemap.py` |
-| principle 7.8, citations resolve; tracked text gives reasons, not plan or review codes | `tests/contract/test_citations.py` |
 | principles 9.1, 9.2, 9.3 and 9.6, one repository layout: the standard top-level entries, a `tests/` folder per package, no tracked symlink or file over 1 MiB, no ghost directory | `tests/contract/test_repository_layout.py` |
-| principles 10.1, 10.2 and 10.3, the agent files: one `CLAUDE.md` of at most 200 lines, a nested one of at most 60, a one-line `AGENTS.md`, no capitals for emphasis, the shared `.claude/` files tracked | `tests/contract/test_agent_files.py` |
 | principles 1.5, 5.6 and 11.6, caches: `HumanState._memo` and `Identity._frame_placements` only, each owned by one function of its class and keyed by the grad mode and the inference mode | `tests/contract/test_caches.py` |
 
 Every test module under `tests/contract/` is in one of the two tables (`tests/docs/test_contract_matrix.py` checks
@@ -66,7 +63,7 @@ it).
 ## Shared code and its one exception
 
 Code that both libraries need lives once, in `better_robot.testing`: the docs runner, the fake
-viser server, the import walker and the citation resolver. The written exception is the two static theme files,
+viser server and the import walker. The written exception is the two static theme files,
 `docs/stylesheets/extra.css` and `docs/stylesheets/guidebook.css`: they hold no behaviour, so each repository keeps a
 byte-identical copy instead of reading package data at build time.
 
