@@ -386,6 +386,7 @@ def _combined_case(
     generator = np.random.default_rng(seed)
     model_parameters = _sample_parameters(generator, metadata, masks.non_root)
     model_parameters[:6] = _root_parameters(generator)[:6]
+
     return _case(
         seed,
         identity_coeffs=_random_coefficients(generator, IDENTITY_COUNT),

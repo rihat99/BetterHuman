@@ -141,6 +141,7 @@ def _random_case(
     identity = identity_sigma * generator.standard_normal(SHAPE_COUNT)
     poses = pose_sigma * generator.standard_normal((POSE_JOINT_COUNT, 3))
     transl = transl_sigma * generator.standard_normal(3)
+
     return _Case(
         identity.astype(np.float32),
         poses.astype(np.float32),
@@ -173,6 +174,7 @@ def _big_shape_case(seed: int) -> _Case:
     generator = np.random.default_rng(seed)
     identity = BIG_SHAPE_SIGMA * generator.choice((-1.0, 1.0), size=SHAPE_COUNT)
     poses = POSE_SIGMA * generator.standard_normal((POSE_JOINT_COUNT, 3))
+
     return _Case(
         identity.astype(np.float32),
         poses.astype(np.float32),

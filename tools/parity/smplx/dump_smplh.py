@@ -92,6 +92,7 @@ def _case(
         "right_hand_pose": (right_hand_pose, HAND_DIM),
         "transl": (transl, 3),
     }
+
     return {
         name: torch.zeros(width, dtype=torch.float64) if value is None else value
         for name, (value, width) in fields.items()

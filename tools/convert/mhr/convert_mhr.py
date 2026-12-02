@@ -547,6 +547,7 @@ def _segmentation_table(joint_names: Sequence[str]) -> tuple[np.ndarray, np.ndar
             group_indices[group_name] = len(group_names)
             group_names.append(group_name)
         joint_groups[joint_index] = group_indices[group_name]
+
     return np.asarray(group_names, dtype=np.str_), joint_groups
 
 
@@ -785,6 +786,7 @@ def _load_character(fbx_path: Path, model_path: Path) -> tuple[Any, Any]:
     raw_character = pym_geometry.Character.load_fbx(
         str(fbx_path), str(model_path), load_blendshapes=True
     )
+
     if raw_character.parameter_transform.size != MODEL_PARAMETER_COUNT:
         raise ValueError(f"Expected {MODEL_PARAMETER_COUNT} model parameters")
     if (
