@@ -91,6 +91,7 @@ def skin(identity: Identity) -> Skin:
         native, affines = rest.joint_transforms, rest.skin_affines  # (J, 3, 4) each
         eye = torch.eye(3, 4, dtype=affines.dtype, device=affines.device)
         bound = eye.expand_as(affines)  # [I | 0]
+
         follows = (
             torch.allclose(
                 native[..., :3], so3.to_matrix(joints[..., 3:]), atol=_BIND_ATOL
@@ -327,6 +328,7 @@ class HumanView:
             theme=theme,
             opacity=opacity,
         )
+
         if any(layer.nsteps != 1 for layer in self.layers):
             raise ShapeError(
                 "HumanView takes the state of a single pose, not a clip: use "
