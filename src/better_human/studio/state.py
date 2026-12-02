@@ -98,6 +98,7 @@ def compact_segmentation(
     """
     ids = part_ids.clone()
     names = list(part_names)
+
     while True:
         # The parts that win some face under the current labeling.
         num_parts = len(names)
@@ -266,6 +267,7 @@ class StudioSession:
             raise ArgumentError(
                 f"move_root requires a free_flyer handle, got {handle.kind!r}"
             )
+
         with self.lock:
             q = apply_local_rotation(self.q, handle, world_old, world_new)
             start = handle.idx_q
@@ -281,7 +283,7 @@ class StudioSession:
     # -- shape ---------------------------------------------------------------
 
     def set_shape(self, **groups: torch.Tensor) -> None:
-        """Re-bake the identity with named identity groups and notify a shape change.
+        """Re-bake the identity with new identity groups and notify a shape change.
 
         Args:
             **groups: (n,) coefficients of each identity group, by group name.
