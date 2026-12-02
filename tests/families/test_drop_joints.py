@@ -42,8 +42,8 @@ def test_a_body_without_its_resting_hands_and_face_poses_as_the_full_body(
     corrective features are zero there. Oracle: the full model, float64. Measured
     2026-11-28: vertices 4.4e-16 m, joints 0 (summation order). Weights sent to the
     wrong joint or left out, or the corrective rows of other joints, move vertices by
-    0.15 m to 1.4 m on these archives. The regressor rows of other joints after a drop inside the tree
-    (smplx-no-face) move the hand joints by 0.63 m.
+    0.15 m to 1.4 m on these archives. The regressor rows of other joints after a drop
+    inside the tree (smplx-no-face) move the hand joints by 0.63 m.
     """
     # Random classic fields of the body alone, shared by the full and reduced body.
     generator = torch.Generator().manual_seed(0)
