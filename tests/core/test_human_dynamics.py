@@ -15,21 +15,27 @@ pytestmark = pytest.mark.licensed
 @pytest.fixture(scope="module")
 def mass_body() -> bh.HumanModel:
     """Load the licensed neutral fixture with mass properties."""
-    return bh.HumanModel.from_spec(
-        bh.families.smpl(weight_path("smpl", "SMPL_NEUTRAL.npz"))
-    )
+    spec = bh.families.smpl(weight_path("smpl", "SMPL_NEUTRAL.npz"))
+    return bh.HumanModel.from_spec(spec)
 
 
 def test_batched_shapes_drive_batched_dynamics(mass_body: bh.HumanModel) -> None:
-    """The zero identity and a shaped one: finite gravity torques at rest, a symmetric positive-definite mass matrix."""
+    """Zero and shaped identities give finite torques and a valid mass matrix.
+
+    The zero identity and a shaped one get finite gravity torques at rest and a
+    symmetric positive-definite mass matrix.
+    """
     betas = torch.stack((torch.zeros(10), torch.linspace(-0.5, 0.5, 10)))
     model = mass_body.bake(betas=betas).model
+
+    # At rest, inverse dynamics returns the gravity torques.
     q = model.q_neutral
     velocity = torch.zeros(model.nv, dtype=q.dtype)
     acceleration = torch.zeros_like(velocity)
     state = forward_kinematics(model, q)
     tau = inverse_dynamics(model, state, v=velocity, a=acceleration)
     M = mass_matrix(model, state)
+
     assert tau.shape == (2, model.nv)
     assert M.shape == (2, model.nv, model.nv)
     assert torch.isfinite(tau).all()
@@ -40,18 +46,20 @@ def test_batched_shapes_drive_batched_dynamics(mass_body: bh.HumanModel) -> None
 def test_betas_to_inverse_dynamics_backward_is_finite_and_nonzero(
     mass_body: bh.HumanModel,
 ) -> None:
-    betas = (
-        torch.randn(10, dtype=torch.float32, generator=torch.Generator().manual_seed(0))
-        * 0.03
-    ).requires_grad_()
+    generator = torch.Generator().manual_seed(0)
+    noise = torch.randn(10, dtype=torch.float32, generator=generator)
+    betas = (noise * 0.03).requires_grad_()
     identity = mass_body.bake(betas=betas)
+
     q = identity.model.q_neutral
     velocity = torch.zeros(identity.model.nv, dtype=q.dtype)
     state = identity.forward(q)
     tau = inverse_dynamics(
         identity.model, state.kinematics, v=velocity, a=torch.zeros_like(velocity)
     )
-    tau.square().sum().backward()
+    loss = tau.square().sum()
+    loss.backward()
+
     assert betas.grad is not None
     assert torch.isfinite(betas.grad).all()
     assert torch.count_nonzero(betas.grad) > 0
@@ -59,18 +67,15 @@ def test_betas_to_inverse_dynamics_backward_is_finite_and_nonzero(
 
 @pytest.mark.cuda
 def test_cuda_mass_inverse_dynamics_and_mass_matrix_smoke() -> None:
-    model = (
-        bh.HumanModel.from_spec(
-            bh.families.smpl(weight_path("smpl", "SMPL_NEUTRAL.npz"), device="cuda")
-        )
-        .bake()
-        .model
-    )
+    spec = bh.families.smpl(weight_path("smpl", "SMPL_NEUTRAL.npz"), device="cuda")
+    model = bh.HumanModel.from_spec(spec).bake().model
+
     q = model.q_neutral
     velocity = torch.zeros(model.nv, dtype=q.dtype, device=q.device)
     state = forward_kinematics(model, q)
     tau = inverse_dynamics(model, state, v=velocity, a=torch.zeros_like(velocity))
     M = mass_matrix(model, state)
+
     assert tau.is_cuda and M.is_cuda
     assert torch.isfinite(tau).all()
     assert torch.linalg.eigvalsh(M).min() > 0
