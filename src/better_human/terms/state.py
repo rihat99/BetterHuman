@@ -12,15 +12,25 @@ from better_human.core import HumanModel, HumanState, Identity
 
 
 def baked_identity(human: HumanModel, *groups: str, mass: bool = True) -> TermFn:
-    """Cached value: ``human.bake(mass=mass, **groups)`` from variables named after the identity groups (default: all).
+    """Return the cached value that bakes `human` from group variables.
 
-    ``mass=False`` leaves out the part inertias, which a fit without dynamics never reads (``HumanModel.bake``).
-    Raises :class:`~better_robot.exceptions.UnknownNameError` for a group the family does not have and
-    :class:`~better_robot.exceptions.ArgumentError` for a ``mass`` that is not a bool, here and not at the first
-    evaluation.
+    The value is `human.bake(mass=mass, **groups)`, with each group read from the
+    variable named after it.
+
+    Args:
+        *groups: The identity groups to read; all by default.
+        mass: False leaves out the part inertias, which a fit without dynamics never
+            reads (`HumanModel.bake`).
+
+    Raises:
+        UnknownNameError: A group the family does not have, here and not at the
+            first evaluation.
+        ArgumentError: A `mass` that is not a bool, here and not at the first
+            evaluation.
     """
     if not isinstance(mass, bool):
         raise ArgumentError(f"mass must be bool (True or False), got {mass!r}")
+
     for name in groups:
         if name not in human.spec.identity_bases:
             raise UnknownNameError(
@@ -42,18 +52,29 @@ def human_state(
     streams: Sequence[str] = (),
     identity_name: str | None = None,
 ) -> TermFn:
-    """Cached value: ``identity.forward(q, streams)``.
+    """Return the cached value `identity.forward(q, streams)`.
 
-    Pass ``identity`` for a fixed subject, or ``identity_name`` to read a cached or variable identity (see
-    :func:`baked_identity`). ``streams`` names the variables or data of per-frame groups (``"expression"``); a group
-    the family does not have raises :class:`~better_robot.exceptions.UnknownNameError` here when ``identity`` is
-    given, else on the first evaluation, when the identity is known. Raises
-    :class:`~better_robot.exceptions.ArgumentError` unless exactly one of ``identity`` and ``identity_name`` is given.
+    Pass `identity` for a fixed subject, or `identity_name` to read a cached or
+    variable identity (see `baked_identity`).
+
+    Args:
+        identity: A fixed subject.
+        q: The name of the configuration variable.
+        streams: The names of the variables or data of per-frame groups
+            ("expression").
+        identity_name: The name of a cached or variable identity.
+
+    Raises:
+        UnknownNameError: A stream group the family does not have. It raises here
+            when `identity` is given, else on the first evaluation, when the
+            identity is known.
+        ArgumentError: Not exactly one of `identity` and `identity_name` given.
     """
     if (identity is None) == (identity_name is None):
         raise ArgumentError(
             "human_state: give exactly one of identity and identity_name"
         )
+
     streams = tuple(streams)
     if identity is not None:
         known = identity.human.spec.stream_bases
@@ -61,13 +82,16 @@ def human_state(
             if name not in known:
                 raise UnknownNameError("stream group", name, valid=list(known))
 
+    # The identity is fixed, or read as the first value.
     def fixed(pose: torch.Tensor, *values: torch.Tensor) -> HumanState:
-        return identity.forward(pose, dict(zip(streams, values, strict=True)))
+        stream_values = dict(zip(streams, values, strict=True))
+        return identity.forward(pose, stream_values)
 
     def variable(
         subject: Identity, pose: torch.Tensor, *values: torch.Tensor
     ) -> HumanState:
-        return subject.forward(pose, dict(zip(streams, values, strict=True)))
+        stream_values = dict(zip(streams, values, strict=True))
+        return subject.forward(pose, stream_values)
 
     if identity is not None:
         return TermFn(fn=fixed, reads=(q, *streams))
