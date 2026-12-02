@@ -894,7 +894,9 @@ def parse_args() -> argparse.Namespace:
     # The description is the first line of the module docstring.
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--device", choices=("cpu", "cuda"), default="cpu")
-    parser.add_argument("--batches", default="1,64,1024", help="sweep batch sizes")
+    parser.add_argument(
+        "--batches", default="1,64,1024", help="sweep batch sizes, ascending"
+    )
     parser.add_argument(
         "--licensed",
         action="store_true",
@@ -945,6 +947,9 @@ def parse_args() -> argparse.Namespace:
     if args.memory_only and args.device != "cuda":
         parser.error("--memory-only measures CUDA memory: add --device cuda")
     args.batches = [int(b) for b in args.batches.split(",")]
+    # The sweep skips every batch after one past --max-call-s, so those must be larger.
+    if args.batches != sorted(args.batches):
+        parser.error(f"--batches must be ascending, got {args.batches}")
     args.rows = None if args.rows is None else set(args.rows.split(","))
     return args
 

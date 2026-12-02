@@ -110,6 +110,38 @@ def test_rows_the_run_does_not_measure_stop_it(tmp_path: Path) -> None:
     )
 
 
+def test_batches_out_of_ascending_order_stop_the_run(tmp_path: Path) -> None:
+    """A `--batches` list out of ascending order stops the run.
+
+    The sweep skips every batch after one that ran too slowly, so in a descending list
+    it skipped the smaller batches.
+    """
+    command = [
+        sys.executable,
+        str(REPO_ROOT / "benchmarks" / "run.py"),
+        "--counters-only",
+        "--batches",
+        "64,1",
+    ]
+    command += ["--out", str(tmp_path / "run.json")]
+
+    env = {**os.environ, "BETTER_ROBOT_INTERNAL_CHECKS": "0"}
+    completed = subprocess.run(
+        command,
+        cwd=REPO_ROOT,
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=600,
+        check=False,
+    )
+
+    assert completed.returncode == 2, (
+        completed.stdout[-2000:] + completed.stderr[-2000:]
+    )
+    assert "--batches must be ascending, got [64, 1]" in completed.stderr
+
+
 @pytest.mark.licensed
 def test_licensed_rows_time_a_large_batch_with_both_allocators_and_a_load(
     tmp_path: Path,
