@@ -122,7 +122,8 @@ class SegmentEditor:
         return self.studio.paths.segmentation_dir(self.session.model_key)
 
     def _saved_options(self) -> tuple[str, ...]:
-        return tuple(persistence.list_saved(self._directory())) or ("(none)",)
+        saved = persistence.list_saved(self._directory())
+        return tuple(saved) or ("(none)",)
 
     def refresh(self) -> None:
         """Re-sync the dropdowns after a body or segmentation change.
