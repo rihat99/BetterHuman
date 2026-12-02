@@ -1,4 +1,7 @@
-"""The shipped mass data readers check the archive's semantics, not only its fields' shapes and dtypes."""
+"""The shipped mass data readers check the archive's semantics.
+
+They check more than the shapes and dtypes of the fields.
+"""
 
 from __future__ import annotations
 
@@ -23,6 +26,8 @@ def test_a_segmentation_with_broken_semantics_is_a_format_error(
 ) -> None:
     with np.load(mass_data._ASSETS / "smpl_segmentation.npz") as archive:
         fields = {name: archive[name] for name in archive.files}
+
+    # Break one rule in a copy of the shipped archive, and read the copy instead.
     if corruption == "reversed_offsets":
         fields["part_offsets"] = fields["part_offsets"][::-1].copy()
     elif corruption == "short_offsets":
@@ -32,6 +37,7 @@ def test_a_segmentation_with_broken_semantics_is_a_format_error(
         fields["faces"][7, 1] = -1
     np.savez(tmp_path / "smpl_segmentation.npz", **fields)
     monkeypatch.setattr(mass_data, "_ASSETS", tmp_path)
+
     with pytest.raises(
         FormatError, match=rf"smpl_segmentation\.npz: {match}.*Reconvert"
     ):

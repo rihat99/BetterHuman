@@ -1,8 +1,9 @@
-"""``load_model_npz`` returns every schema field a licensed archive stores exactly as stored.
+"""`load_model_npz` returns each stored schema field exactly as stored.
 
-The oracle is ``np.load`` of the same archive; equal means equal dtype, shape and bytes. The loader promises never to
-cast, and a faster reader must keep that promise. The header (``format``, ``format_version``,
-``provenance``) of a v1 archive comes from its in-memory migration, not from the file.
+Every schema field a licensed archive stores comes back with equal dtype, shape and
+bytes. The oracle is `np.load` of the same archive. The loader promises never to cast,
+and a faster reader must keep that promise. The header (`format`, `format_version`,
+`provenance`) of a v1 archive comes from its in-memory migration, not from the file.
 """
 
 from __future__ import annotations
@@ -30,6 +31,8 @@ def test_reader_is_bitwise_np_load(family: str) -> None:
     path = weight_path(folder, filename)
     loaded = load_model_npz(path, schema)
     assert set(loaded) == set(schema.fields)
+
+    # Every field but the header, which a v1 archive gets from its migration.
     with np.load(path, allow_pickle=False) as archive:
         for name in loaded.keys() - {"format", "format_version", "provenance"}:
             value = loaded[name]

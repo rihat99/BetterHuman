@@ -1,4 +1,7 @@
-"""The MHR to SMPL-X mapping shipped as package data: a triangle of MHR at level of detail 1 per SMPL-X vertex."""
+"""The MHR to SMPL-X mapping shipped as package data.
+
+It gives each SMPL-X vertex a triangle of MHR at level of detail 1.
+"""
 
 from __future__ import annotations
 

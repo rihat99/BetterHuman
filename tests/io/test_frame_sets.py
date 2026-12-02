@@ -1,4 +1,7 @@
-"""Frame-set files: the v1 round trip, the v0 migration, refusals, and the shipped set."""
+"""Frame-set files and the shipped frame sets.
+
+The tests cover the v1 round trip, the v0 migration, the refusals and the shipped set.
+"""
 
 from __future__ import annotations
 
@@ -26,11 +29,13 @@ def test_round_trip_keeps_order_and_joints(tmp_path: Path) -> None:
     frames = {"reye": (6260, "head"), "nose": (331, None)}
     path = tmp_path / "set.json"
     bh.io.write_frame_set(path, frames)
+
     payload = json.loads(path.read_text())
     assert (payload["format"], payload["format_version"]) == (
         "better_human.frame_set",
         1,
     )
+
     assert list(bh.io.read_frame_set(path).items()) == list(frames.items())
     assert not (tmp_path / "set.json.tmp").exists()
 
@@ -53,11 +58,13 @@ def test_an_added_key_inside_an_entry_is_ignored(tmp_path: Path) -> None:
             }
         )
     )
+
     assert bh.io.read_frame_set(path) == {"tip": (5, None)}
 
 
 def test_unknown_joint_names_pass_the_reader(tmp_path: Path) -> None:
-    # The reader does not know the family; HumanModel.from_spec resolves (and refuses) joint names.
+    # The reader does not know the family; HumanModel.from_spec resolves (and refuses)
+    # joint names.
     path = tmp_path / "set.json"
     bh.io.write_frame_set(path, {"tip": (5, "not_a_real_joint")})
     assert bh.io.read_frame_set(path) == {"tip": (5, "not_a_real_joint")}
@@ -202,13 +209,17 @@ def test_shipped_frame_set_reads_package_data() -> None:
 
 
 def test_shipped_frame_names_are_not_body_names() -> None:
-    """BetterRobot refuses a frame named like a body, and every family body carries its joint's name.
+    """No shipped frame shares a name with a joint of its family.
 
-    A shipped set's family is its name's first word (``smplx_contacts`` -> SMPL-X).
+    BetterRobot refuses a frame named like a body, and every family body carries its
+    joint's name. A shipped set's family is its name's first word (`smplx_contacts` is
+    SMPL-X).
     """
     for name in SHIPPED:
-        table = getattr(tables, name.split("_")[0].upper())
-        clashes = sorted(set(bh.io.shipped_frame_set(name)) & set(table.joint_names))
+        family = name.split("_")[0].upper()
+        table = getattr(tables, family)
+        frames = bh.io.shipped_frame_set(name)
+        clashes = sorted(set(frames) & set(table.joint_names))
         assert not clashes, (
             f"shipped frame set {name!r} names joints of {table.name}: {clashes}"
         )
