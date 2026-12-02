@@ -125,7 +125,7 @@ def vertex_normals(vertices: torch.Tensor, faces: torch.Tensor) -> torch.Tensor:
 
 
 def _basis_from_z(z: torch.Tensor) -> torch.Tensor:
-    """Return a deterministic (..., 3, 3) orthonormal basis with z column `z`.
+    """Return a deterministic (..., 3, 3) orthonormal basis with z axis `z`.
 
     Gram-Schmidt starts from the world axis least aligned with `z`. That axis is never
     parallel to `z`, and the basis is a pure function of `z`.
