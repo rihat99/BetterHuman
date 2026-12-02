@@ -1,6 +1,6 @@
-"""The architecture page's package map equals the edge tables (principle 7.7).
+"""The architecture page's package map equals the edge tables.
 
-`docs/concepts/architecture.md` copies `ALLOWED` and `BR_ALLOWED` of
+This is principle 7.7. `docs/concepts/architecture.md` copies `ALLOWED` and `BR_ALLOWED` of
 `tests/contract/test_layer_dependencies.py` as one `unit -> imports` line per row. Each
 table sits in a `text` fence whose first line names it. This test reads the page and the
 tables and fails when they differ.
@@ -36,7 +36,7 @@ def _maps() -> dict[str, dict[str, set[str]]]:
 
 
 def test_the_package_map_is_the_edge_tables() -> None:
-    """The page holds every row of both tables with its imports, and no other row."""
+    """The page lists every row of both tables with its imports, and no other."""
     assert _maps() == {
         "among BetterHuman's units": ALLOWED,
         "into BetterRobot": BR_ALLOWED,

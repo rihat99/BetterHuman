@@ -177,9 +177,9 @@ def test_referenced_images_exist(page: Path) -> None:
         m["path"] for m in FIGURE.finditer(text)
     }
 
-    # mkdocs rewrites Markdown links but leaves raw HTML alone, and with directory URLs a
-    # page lives one level deeper in the built site than its source: a page becomes the
-    # index page of a folder named after it.
+    # mkdocs rewrites Markdown links but leaves raw HTML alone, and with directory URLs
+    # a page lives one level deeper in the built site than its source: a page becomes
+    # the index page of a folder named after it.
     built_dir = page.parent if page.name == "index.md" else page.parent / page.stem
     video_paths = {
         m["path"]

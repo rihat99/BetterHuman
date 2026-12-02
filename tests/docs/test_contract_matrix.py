@@ -27,7 +27,7 @@ STRENGTH = re.compile(r"\b(?:MUST|SHOULD)\b")
 
 
 def _enforcers(text: str) -> set[str]:
-    """Return each test a text cites: its path, plus `::test_name` when it names one."""
+    """Return each test a text cites, with `::test_name` when it names one."""
     return {
         f"{m['path']}::{m['name']}" if m["name"] else m["path"]
         for m in TEST.finditer(text)
@@ -106,6 +106,7 @@ def test_every_betterrobot_row_has_an_enforcer() -> None:
         _index_section("BetterRobot rules that hold here"),
         re.M,
     )
+
     # rows[0] is the header.
     unenforced = [rule for rule, cell in rows[1:] if not _enforcers(cell)]
     assert rows[1:] and not unenforced, (

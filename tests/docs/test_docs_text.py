@@ -51,9 +51,9 @@ def test_docs_pages_tell_no_history() -> None:
 
 
 def _table(text: str, header: str) -> list[list[str]]:
-    """Return the body rows of the Markdown table whose header starts with `header`.
+    """Return the body rows of the Markdown table under a header.
 
-    Each row is a list of stripped cells.
+    The header row starts with `header`. Each row is a list of stripped cells.
     """
     lines = text.splitlines()
     start = next(index for index, line in enumerate(lines) if line.startswith(header))
