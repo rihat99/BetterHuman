@@ -24,8 +24,8 @@ def root_wrench(
     ``(B, T - 2, 6)`` is the free-flyer torque ``τ_root = (M a + b - Jᵀ f)[:6]`` at the interior
     knots, zero for a physically consistent motion. Time-local (``window=3``). Stream groups are
     ignored: inertias depend on identity only. Raises :class:`~better_robot.exceptions.ArgumentError` for an identity
-    whose bodies carry no mass (``identity.has_mass`` is false: baked with ``mass=False``, or of a body loaded with
-    ``density=None``), and :class:`~better_robot.exceptions.ShapeError` on evaluation for ``q`` that is not a batched
+    whose bodies carry no mass (``identity.has_mass`` is false: baked with ``mass=False``, built by hand without
+    ``has_mass=True``, or of a body loaded with ``density=None``), and :class:`~better_robot.exceptions.ShapeError` on evaluation for ``q`` that is not a batched
     trajectory of three or more knots, or ``forces`` that do not match it.
     """
     if identity.human.density is None:
@@ -36,8 +36,10 @@ def root_wrench(
         )
     if not identity.has_mass:
         raise ArgumentError(
-            "root_wrench needs body inertias, and this identity was baked with mass=False: the residual would be "
-            "-(J^T f)[:6], the contact forces alone, whatever the motion. Pass identity.with_mass()."
+            "root_wrench needs body inertias, and this identity carries no baked mass (identity.has_mass is False): "
+            "the residual would be -(J^T f)[:6], the contact forces alone, whatever the motion. Bake it with "
+            "mass=True (the default) or pass identity.with_mass(); an Identity built by hand whose model carries the "
+            "inertias takes has_mass=True."
         )
     model = identity.model
     contacts = tuple(contacts)

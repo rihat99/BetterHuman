@@ -197,6 +197,9 @@ class Identity:
         default_factory=dict, init=False, repr=False
     )
     #: whether ``model`` carries the part inertias: ``bake(mass=True)`` of a body with a density, or :meth:`with_mass`.
+    #: A field, not read from ``model``: an ``Identity`` built by hand whose model carries them passes ``True``.
+    #: ``dataclasses.replace`` keeps it and ``model`` as given, so a new ``rest_vertices`` leaves the joint placements
+    #: and inertias of the old mesh in ``model``; bake again for those of the new one.
     has_mass: bool = field(default=False, kw_only=True)
 
     def __post_init__(self) -> None:

@@ -70,6 +70,17 @@ def test_root_wrench_of_an_identity_baked_without_mass_is_refused() -> None:
     """``bake(mass=False)`` leaves the inertias out as ``density=None`` does, so the residual would ignore the motion;
     ``with_mass()`` puts them in."""
     identity = bh.HumanModel.from_spec(random_weight_spec("smpl")).bake(mass=False)
-    with pytest.raises(ArgumentError, match=r"root_wrench needs body inertias.*mass=False.*identity\.with_mass\(\)"):
+    with pytest.raises(ArgumentError, match=r"root_wrench needs body inertias.*mass=True.*identity\.with_mass\(\)"):
         terms.root_wrench(identity, [], dt=1e-2)
     assert terms.root_wrench(identity.with_mass(), [], dt=1e-2).reads == ("q", "forces")
+
+
+def test_root_wrench_of_a_hand_built_identity_names_its_flag() -> None:
+    """An ``Identity`` built by hand has ``has_mass=False`` whatever its model carries, and the message said it "was
+    baked with mass=False"; it names ``has_mass=True`` beside the bake and ``with_mass()``."""
+    baked = bh.HumanModel.from_spec(random_weight_spec("smpl")).bake()
+    fields = {field.name: getattr(baked, field.name) for field in dataclasses.fields(baked) if field.init}
+    by_hand = bh.Identity(**{**fields, "has_mass": False})
+    with pytest.raises(ArgumentError, match=r"carries no baked mass.*identity\.with_mass\(\).*has_mass=True"):
+        terms.root_wrench(by_hand, [], dt=1e-2)
+    assert terms.root_wrench(bh.Identity(**fields), [], dt=1e-2).reads == ("q", "forces")
