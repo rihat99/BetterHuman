@@ -39,7 +39,7 @@ Each row gives the BetterHuman meaning and names BetterRobot's.
 
 | Term | Meaning |
 |---|---|
-| **identity group** | A named blend-shape group baked once per subject (`FamilySpec.identity_groups`, `identity_bases`): `betas` for the SMPL family, `identity` and `proportions` for MHR, `shape` for SOMA. `Identity.values` holds them, `{name: (I..., n)}`; an omitted group is zero. |
+| **identity group** | A named blend-shape group baked once per subject (`FamilySpec.identity_groups`, `identity_bases`): `betas` for the SMPL family, `identity` and `proportions` for MHR, `shape` for SOMA. `Identity.values` holds them, `{name: (I..., n)}`; an omitted group is zero. `self` and `mass` are not group names: `bake` takes every group as a keyword beside them. |
 | **stream group, stream** | A named blend-shape group passed with each pose (`forward(q, streams={"expression": ...})`, `FamilySpec.stream_groups`, `stream_bases`): vertex offsets `stream_offsets (..., V, 3)` and, for a regressed rig loaded with `stream_joints=True`, joint motion `stream_joint_bases {name: (J, 3, n)}`. |
 | **betas** | The SMPL family's identity group and classic field: shape coefficients `(..., n)` (upstream's name); `num_betas` is its width. |
 | **proportions, proportion** | MHR's second identity group: the joint offsets and scales of a subject (`MHRRig.joint_scales(spec, proportions)`, `proportion_columns`). |

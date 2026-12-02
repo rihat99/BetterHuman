@@ -14,7 +14,7 @@ from types import MappingProxyType
 from typing import TYPE_CHECKING, Any, Literal, final
 
 import torch
-from better_robot.exceptions import ShapeError, UnknownNameError
+from better_robot.exceptions import ArgumentError, ShapeError, UnknownNameError
 
 if TYPE_CHECKING:
     from .classic import ClassicFormat
@@ -132,8 +132,8 @@ class FamilySpec:
     Shapes: ``template_vertices (V, 3)``, ``faces (F, 3)``, ``skin_weights``/``skin_indices (V, K)`` (top-K
     influences, rows sum to one), blend groups ``(V, 3, n)``, ``file_joint_ids (J,)`` (the weight file's number of
     every kept joint; ``Rig.joint_ids`` is the BetterRobot numbering). ``identity_bases`` groups are baked once per
-    subject (``HumanModel.bake``); ``stream_bases`` groups change per frame (``Identity.forward``). ``classic`` maps
-    the family's classic parameters (``better_human.from_classic``).
+    subject (``HumanModel.bake``, which reserves the group names ``self`` and ``mass``); ``stream_bases`` groups change
+    per frame (``Identity.forward``). ``classic`` maps the family's classic parameters (``better_human.from_classic``).
     """
 
     name: str
@@ -169,6 +169,13 @@ class FamilySpec:
         for group, basis in (*self.identity_bases.items(), *self.stream_bases.items()):
             if basis.shape[:2] != (num_vertices, 3):
                 raise ShapeError(f"blend group {group!r} must be (V, 3, n); got {tuple(basis.shape)}")
+        # HumanModel.bake(self, *, mass, **groups) takes each identity group as a keyword, so these names collide.
+        for group in self.identity_bases:
+            if group in ("self", "mass"):
+                raise ArgumentError(
+                    f"identity group {group!r}: the name is reserved by HumanModel.bake, which takes every identity "
+                    "group as a keyword beside self and mass=; rename the group"
+                )
         if self.parts.ids.shape != (num_vertices,):
             raise ShapeError("parts.ids must be (V,)")
         closed = self.parts.closed_faces
