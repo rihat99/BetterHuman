@@ -43,7 +43,7 @@ error = (subject.forward(result.x["q"]).joint_translations - targets).norm(dim=-
 print(f"largest joint error: {float(error.max()):.1e} m")
 ```
 ```output
-largest joint error: 8.9e-08 m
+largest joint error: 9.4e-08 m
 ```
 
 ## Fit shape and pose to markers
