@@ -1,4 +1,7 @@
-"""Golden parity against the pinned float32 pymomentum MHR oracle (``tools/parity/mhr/dump_mhr.py``)."""
+"""Golden parity against the pinned float32 pymomentum MHR oracle.
+
+The oracle is `tools/parity/mhr/dump_mhr.py`.
+"""
 
 from __future__ import annotations
 
@@ -16,6 +19,8 @@ from better_human.io import weight_path
 from tests.support.goldens import golden_dir
 
 pytestmark = pytest.mark.licensed
+
+# The golden grid: 30 cases at LOD 1, and the three smoke cases at every other LOD.
 EXPECTED_GOLDEN_COUNTS = (3, 30, 3, 3, 3, 3, 3)
 SMOKE_CASES = {"fully_random", "proportions_hand_scale", "zero"}
 EXPECTED_CASES = {
@@ -63,6 +68,8 @@ PARITY_ATOLS = {
     torch.float64: {lod: (2e-6, 5e-7, 5e-7, 1e-7) for lod in range(7)},
 }
 
+# Every LOD in both dtypes with correctives and expression, and LOD 1 once without
+# correctives and once without expression.
 PARITY_CONFIGS = tuple(
     (lod, dtype, True, True)
     for dtype in (torch.float32, torch.float64)
@@ -82,7 +89,10 @@ PARITY_IDS = tuple(
 
 @pytest.fixture(scope="module")
 def mhr_goldens() -> dict[int, tuple[Path, ...]]:
-    """The golden files of every LOD in the models directory, checked against the expected grid."""
+    """Return the golden files of every LOD, checked against the expected grid.
+
+    The files sit in the models directory.
+    """
     files = {
         lod: tuple(sorted(golden_dir(f"mhr_lod{lod}").glob("*.npz")))
         for lod in range(7)
@@ -93,6 +103,7 @@ def mhr_goldens() -> dict[int, tuple[Path, ...]]:
     assert all(
         {path.stem for path in files[lod]} == EXPECTED_CASES[lod] for lod in range(7)
     ), "The MHR parity case names in the models directory are missing or unexpected"
+
     return files
 
 
@@ -101,6 +112,11 @@ def _selected_goldens(
     use_correctives: bool,
     use_expression: bool,
 ) -> tuple[Path, ...]:
+    """Return the goldens that a configuration can reproduce.
+
+    A golden must have the same correctives setting, and a golden with an expression
+    needs `use_expression`.
+    """
     selected: list[Path] = []
     for path in files:
         with np.load(path, allow_pickle=False) as golden:
@@ -116,6 +132,10 @@ def _sign_invariant_quaternion_error(
     actual: torch.Tensor,
     expected: torch.Tensor,
 ) -> float:
+    """Return the largest error of unit quaternions, each taken up to its sign.
+
+    A quaternion and its negation are the same rotation.
+    """
     direct = (actual - expected).abs().amax(dim=-1)
     sign_flipped = (actual + expected).abs().amax(dim=-1)
     return torch.minimum(direct, sign_flipped).amax().item()
@@ -133,7 +153,10 @@ def test_mhr_parity_grid(
     use_correctives: bool,
     use_expression: bool,
 ) -> None:
-    """Stream one oracle group through one body to bound peak memory."""
+    """The body matches the oracle on every golden of one configuration.
+
+    One oracle group streams through one body to bound peak memory.
+    """
     paths = _selected_goldens(mhr_goldens[lod], use_correctives, use_expression)
     assert paths, "parity configuration selected no golden cases"
     body = HumanModel.from_spec(
@@ -146,11 +169,14 @@ def test_mhr_parity_grid(
         )
     )
     vertex_atol, position_atol, quaternion_atol, scale_atol = PARITY_ATOLS[dtype][lod]
+
+    # Bound before the try, so that the finally can delete them whatever fails.
     baked = q = state = actual_vertices = actual_poses = actual_scales = None
 
     try:
         with torch.inference_mode():
             for golden_path in paths:
+                # The golden's header names the oracle, its dtype and its native units.
                 with np.load(golden_path, allow_pickle=False) as golden:
                     assert int(golden["format_version"]) == 1
                     assert int(golden["lod"]) == lod
@@ -168,6 +194,7 @@ def test_mhr_parity_grid(
                     assert float(golden["length_scale_to_meters"]) == pytest.approx(
                         0.01
                     )
+
                     expected_fields = {
                         "identity_coeffs": (45,),
                         "model_parameters": (204,),
@@ -178,6 +205,9 @@ def test_mhr_parity_grid(
                     for field, shape in expected_fields.items():
                         assert golden[field].dtype == np.float32
                         assert golden[field].shape == shape
+
+                    # The inputs and expected outputs in the body's dtype, with the
+                    # vertices in metres.
                     length_scale = float(golden["length_scale_to_meters"])
                     identity = torch.from_numpy(golden["identity_coeffs"]).to(
                         dtype=dtype
@@ -198,6 +228,7 @@ def test_mhr_parity_grid(
                         dtype=dtype
                     )
 
+                # Run the body from the native parameters.
                 classic = MHRClassic(
                     identity_coeffs=identity,
                     model_parameters=model_parameters,
@@ -214,6 +245,9 @@ def test_mhr_parity_grid(
                 assert actual_vertices.dtype == dtype
                 assert actual_poses.dtype == dtype
                 assert actual_scales.dtype == dtype
+
+                # The largest errors: vertices and joint positions in metres,
+                # quaternions up to sign, and scales.
                 vertex_error = (actual_vertices - expected_vertices).abs().amax().item()
                 position_error = (
                     (actual_poses[..., :3] - expected_state[..., :3] * length_scale)
@@ -228,6 +262,7 @@ def test_mhr_parity_grid(
                 scale_error = (
                     (actual_scales - expected_state[..., 7]).abs().amax().item()
                 )
+
                 context = f"LOD{lod} {dtype} {golden_path.stem}"
                 assert vertex_error <= vertex_atol, (
                     f"{context}: vertex max error {vertex_error:.9e}"
