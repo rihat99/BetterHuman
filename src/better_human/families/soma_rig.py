@@ -21,7 +21,7 @@ import torch
 from better_robot import JointFreeFlyer, KinematicState, Model, ModelBuilder
 from better_robot.exceptions import ArgumentError
 from better_robot.io import build_model
-from better_robot.lie import so3
+from better_robot.lie import so3, tangents
 from better_robot.model import JointFixed, JointSpherical
 
 from better_human.core.rig import Rig, RigBake, gravity
@@ -362,9 +362,7 @@ def _rodrigues(target: torch.Tensor, source: torch.Tensor) -> torch.Tensor:
     """
     a = source / source.norm(dim=-1, keepdim=True).clamp_min(1e-8)
     b = target / target.norm(dim=-1, keepdim=True).clamp_min(1e-8)
-    x, y, z = torch.linalg.cross(a, b).unbind(-1)
-    zero = torch.zeros_like(x)
-    skew = torch.stack((zero, -z, y, z, zero, -x, -y, x, zero), dim=-1).unflatten(-1, (3, 3))
+    skew = tangents.hat_so3(torch.linalg.cross(a, b))
     cosine = (a * b).sum(-1).clamp(-1.0, 1.0)
     opposite = cosine < -1.0 + 1e-6
     eye = torch.eye(3, dtype=a.dtype, device=a.device)
