@@ -1,6 +1,8 @@
-"""The studio's files: round trips, refused files, vertex range checks and the built-in segmentations.
+"""Tests of the studio's files.
 
-The format contract (versions, other formats, spec pages, fixtures) is ``tests/contract/test_formats.py``'s.
+They cover round trips, refused files, vertex range checks and the built-in
+segmentations. The format contract (versions, other formats, spec pages, fixtures)
+belongs to `tests/contract/test_formats.py`.
 """
 
 from __future__ import annotations
@@ -38,6 +40,7 @@ def test_studio_paths_layout(tmp_path: Path) -> None:
 def test_segmentation_round_trip_creates_the_folder(tmp_path: Path) -> None:
     path = tmp_path / "segmentations" / "smpl_neutral" / "custom.json"
     persistence.write_segmentation(path, {"head": [0, 1, 2], "torso": (3, 4)})
+
     assert persistence.read_segmentation(path) == {"head": [0, 1, 2], "torso": [3, 4]}
     assert json.loads(path.read_text())["format"] == "better_human.studio.segmentation"
 
@@ -48,6 +51,7 @@ def test_pose_round_trip_keeps_joint_names(tmp_path: Path) -> None:
         joint_names=("root", "left_hip"), q=(0.0, 1.0, 0.5, 0.0, 0.0, 0.0, 1.0)
     )
     persistence.write_pose(path, pose)
+
     assert persistence.read_pose(path) == pose
 
 
@@ -60,17 +64,20 @@ def test_a_saved_file_is_one_name_in_its_directory(tmp_path: Path) -> None:
 
 def test_list_saved_sorted_and_missing(tmp_path: Path) -> None:
     assert persistence.list_saved(tmp_path / "nope") == {}
+
     directory = tmp_path / "poses" / "smpl_neutral"
     for stem in ("charlie", "alpha", "bravo"):
         persistence.write_pose(
             directory / f"{stem}.json",
             persistence.Pose(joint_names=("root",), q=(0.0,)),
         )
+
     saved = persistence.list_saved(directory)
     assert list(saved) == ["alpha", "bravo", "charlie"]
     assert saved["alpha"] == directory / "alpha.json"
 
 
+# The header of each studio format, at version 1.
 SEGMENTATION = {"format": "better_human.studio.segmentation", "format_version": 1}
 POSE = {"format": "better_human.studio.pose", "format_version": 1}
 
@@ -127,6 +134,7 @@ def test_a_malformed_file_is_refused(
 ) -> None:
     path = tmp_path / "bad.json"
     path.write_text(json.dumps(payload))
+
     with pytest.raises(FormatError, match=rf"{match}.*re-save it in the studio"):
         read(path)
 
@@ -144,6 +152,7 @@ def test_json_that_is_not_an_object_is_a_format_error(
 ) -> None:
     path = tmp_path / "bad.json"
     path.write_text(json.dumps(payload))
+
     with pytest.raises(
         FormatError,
         match=rf"bad\.json: .*{type(payload).__name__}.*re-save it in the studio",
@@ -158,6 +167,7 @@ def test_a_missing_file_is_an_argument_error(tmp_path: Path) -> None:
 
 def test_vertex_ids_outside_the_mesh_raise_naming_the_source() -> None:
     persistence.check_vertex_ids([0, 99], 100, source="seg.json")
+
     with pytest.raises(
         ArgumentError,
         match=r"seg\.json: vertex ids \[100, 999\] are out of range .* 100 vertices",
@@ -175,6 +185,7 @@ def test_vertex_ids_outside_the_mesh_raise_naming_the_source() -> None:
 def test_builtin_segmentation(family: str, num_vertices: int, num_parts: int) -> None:
     parts = persistence.builtin_segmentation(family)
     assert len(parts) == num_parts
+
     persistence.check_vertex_ids(
         (vertex for ids in parts.values() for vertex in ids),
         num_vertices,
@@ -185,7 +196,10 @@ def test_builtin_segmentation(family: str, num_vertices: int, num_parts: int) ->
 def test_builtin_segmentation_of_another_family_raises() -> None:
     with pytest.raises(
         UnknownNameError,
-        match=r"unknown built-in segmentation 'mhr' \(valid names: \['smpl', 'smplx'\]\)",
+        match=(
+            r"unknown built-in segmentation 'mhr' "
+            r"\(valid names: \['smpl', 'smplx'\]\)"
+        ),
     ):
         persistence.builtin_segmentation("mhr")
 
@@ -194,5 +208,6 @@ def test_frame_config_snippet_is_valid_python() -> None:
     frames = {"nose": (331, None), "reye": (6260, None), "leye": (2800, "head")}
     namespace: dict[str, object] = {}
     exec(persistence.frame_config_snippet(frames), {}, namespace)  # noqa: S102
+
     assert namespace["contact_frames"] == frames
     assert list(namespace["contact_frames"]) == list(frames)
