@@ -204,7 +204,7 @@ def test_every_form_of_a_builtin_raise_is_found(statement: str, builtin: str) ->
 
 @pytest.fixture
 def human(tmp_path: Path) -> bh.HumanModel:
-    """A model built from a synthetic FLAME spec, without density."""
+    """Build a model from a synthetic FLAME spec, without density."""
     return bh.HumanModel.from_spec(flame_spec(tmp_path), density=None)
 
 

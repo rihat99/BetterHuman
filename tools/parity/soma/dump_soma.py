@@ -1,10 +1,10 @@
-"""Dump deterministic float32 SOMA-X parity goldens (mid LOD, metres) from the
-reference package.
+"""Dump deterministic float32 SOMA-X parity goldens from the reference package.
 
-Run with the upstream reference environment and ``CUDA_VISIBLE_DEVICES=""`` (warp
-enumerates GPUs otherwise). Writes one ``np.savez`` archive per case: float32 unless
-noted, metres, y-up, column-vector 4x4 transforms (``M @ [p; 1]``), joints in the
-converted archive's order (V = 18056 vertices, J = 110 skin joints, P = 78 public):
+The goldens are of the mid LOD. Run with the upstream reference environment and
+``CUDA_VISIBLE_DEVICES=""`` (warp enumerates GPUs otherwise). Writes one ``np.savez``
+archive per case: float32 unless noted, metres, y-up, column-vector 4x4 transforms
+(``M @ [p; 1]``), joints in the converted archive's order (V = 18056 vertices, J = 110
+skin joints, P = 78 public):
 
 - ``format_version`` () int64 = 2, ``case_name`` () str, ``seed`` () int64,
   ``apply_correctives`` () bool.

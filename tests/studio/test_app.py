@@ -36,7 +36,7 @@ from tests.support.random_archives import random_weight_spec
 
 @pytest.fixture
 def studio(tmp_path: Path):
-    """The app with its data under `tmp_path`."""
+    """Build the app with its data under `tmp_path`."""
     return HumanStudio(
         server=FakeServer(), data_root=tmp_path, generator=np.random.default_rng(0)
     )
@@ -49,7 +49,7 @@ SMPL_RANDOM = (
 
 @pytest.fixture
 def random_models(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    """The random SMPL archive, placed where `families.smpl` looks for models.
+    """Place the random SMPL archive where `families.smpl` looks for models.
 
     It stands in for the neutral and the female model.
     """
@@ -63,7 +63,7 @@ def random_models(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 
 @pytest.fixture
 def random_studio(tmp_path: Path, random_models: Path) -> HumanStudio:
-    """The app on the random SMPL archive."""
+    """Build the app on the random SMPL archive."""
     return HumanStudio(
         server=FakeServer(),
         data_root=tmp_path / "data",

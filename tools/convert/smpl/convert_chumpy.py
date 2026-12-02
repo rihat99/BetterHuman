@@ -2,13 +2,12 @@
 # requires-python = ">=3.12"
 # dependencies = ["numpy>=2.0", "scipy>=1.11"]
 # ///
-"""Convert a legacy Chumpy-backed SMPL pickle into the NPZ file
-``better_human.families.smpl`` reads.
+"""Convert a legacy Chumpy-backed SMPL pickle into the NPZ file the SMPL loader reads.
 
 Self-contained (run it with
 ``uv run tools/convert/smpl/convert_chumpy.py IN.pkl OUT.npz --model smpl``): it stubs
 Chumpy and the NumPy and ``inspect`` names old pickles need, which the library never
-does. The loader validates the written file.
+does. The loader, ``better_human.families.smpl``, validates the written file.
 """
 
 from __future__ import annotations

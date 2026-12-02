@@ -1,17 +1,23 @@
-"""Build SMPL-X's closed segmentation, ``src/better_human/io/assets/smplx_segmentation.npz``.
+"""Build SMPL-X's closed segmentation.
 
-Every face of the SMPL-X mesh goes to one of the 55 joints, so that each part meets only its parent and its children,
-each along one edge loop. The parts then close as SMPL's authored parts do: a fan from each loop to the child's joint
-(spec: ``docs/reference/formats/segmentation.md``).
+The output is ``src/better_human/io/assets/smplx_segmentation.npz``. Every face of the
+SMPL-X mesh goes to one of the 55 joints, so that each part meets only its parent and
+its children, each along one edge loop. The parts then close as SMPL's authored parts
+do: a fan from each loop to the child's joint (spec:
+``docs/reference/formats/segmentation.md``).
 
-The body follows the studio's shipped vertex segmentation (``src/better_human/studio/assets/smplx_vert_segmentation.json``), which
-names the faces of the 22 body parts and leaves one strip of faces open between some neighbours. The jaw and the 30
-finger parts, which that file does not have, are cut where the skin weight of the joint's subtree crosses one half.
-Each cut is a minimum cut of the face graph between the faces known to lie on either side, with the length of the
-shared mesh edge as its cost, so a seam is the shortest edge loop the seeds allow: a ring, not a zigzag. The two
-eyeballs are closed meshes of their own. The jaw also takes 30 faces that close the mouth opening.
+The body follows the studio's shipped vertex segmentation
+(``src/better_human/studio/assets/smplx_vert_segmentation.json``), which names the faces
+of the 22 body parts and leaves one strip of faces open between some neighbours. The jaw
+and the 30 finger parts, which that file does not have, are cut where the skin weight of
+the joint's subtree crosses one half. Each cut is a minimum cut of the face graph
+between the faces known to lie on either side, with the length of the shared mesh edge
+as its cost, so a seam is the shortest edge loop the seeds allow: a ring, not a zigzag.
+The two eyeballs are closed meshes of their own. The jaw also takes 30 faces that close
+the mouth opening.
 
-It reads the licensed weights under ``$BETTERHUMAN_MODELS_DIR`` and writes face indices only. Rebuild with::
+It reads the licensed weights under ``$BETTERHUMAN_MODELS_DIR`` and writes face indices
+only. Rebuild with::
 
     uv run python tools/segment_smplx.py
 """

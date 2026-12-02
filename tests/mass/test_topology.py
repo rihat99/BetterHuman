@@ -145,7 +145,7 @@ def test_an_authored_part_that_is_open_is_an_argument_error() -> None:
         )
 
 
-def test_a_face_joins_the_part_two_of_its_vertices_hold_else_its_first_vertex_part() -> (
+def test_a_face_joins_the_part_two_of_its_vertices_hold_else_its_first_vertex_part() -> (  # noqa: E501
     None
 ):
     faces = torch.tensor([[0, 1, 2], [1, 2, 3], [2, 3, 4], [0, 2, 4]])

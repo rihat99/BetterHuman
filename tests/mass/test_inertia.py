@@ -234,7 +234,7 @@ def test_a_part_without_faces_raises_a_shape_error() -> None:
             )
 
 
-def test_a_bake_without_mass_is_the_bake_of_a_body_without_density_and_with_mass_adds_it() -> (
+def test_a_bake_without_mass_is_the_bake_of_a_body_without_density_and_with_mass_adds_it() -> (  # noqa: E501
     None
 ):
     """One body bakes with and without the part inertias.

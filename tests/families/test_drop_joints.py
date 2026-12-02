@@ -110,7 +110,7 @@ def test_drop_joints_refuses_the_root_a_subtree_left_open_and_a_vertex_without_w
         bh.families.drop_joints(bh.families.flame(path, dtype=F64), ["jaw"])
 
 
-def test_a_dropped_joint_weight_goes_to_its_surviving_parent_and_every_row_is_renormalised(
+def test_a_dropped_joint_weight_goes_to_its_surviving_parent_and_every_row_is_renormalised(  # noqa: E501
     tmp_path: Path,
 ) -> None:
     """Dropping FLAME's jaw gives its weight to the neck and renormalises rows.

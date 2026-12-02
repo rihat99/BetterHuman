@@ -1,5 +1,6 @@
-"""Drag a target, the SMPL left wrist follows (LM on ``better_human.terms`` +
-``better_robot.terms``).
+"""Drag a target, the SMPL left wrist follows.
+
+The solver is LM on `better_human.terms` + `better_robot.terms`.
 
 uv run python examples/03_ik_reach.py [--check]   # --check: move the target once on the
                                                     stand-in server, exit

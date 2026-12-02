@@ -160,7 +160,7 @@ def test_drop_joints_merges_authored_parts_and_conserves_mass(
     } <= ancestors
 
 
-def test_drop_joints_keeps_the_volume_and_gives_the_merged_volume_the_survivor_density() -> (
+def test_drop_joints_keeps_the_volume_and_gives_the_merged_volume_the_survivor_density() -> (  # noqa: E501
     None
 ):
     """At a non-uniform density the merged part keeps its survivor's density.

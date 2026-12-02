@@ -1,5 +1,7 @@
-"""Convert MHR release assets into self-contained BetterHuman NPZ archives (format
-``better_human.mhr`` version 2)."""
+"""Convert MHR release assets into self-contained BetterHuman NPZ archives.
+
+The archives have the format `better_human.mhr`, version 2.
+"""
 
 from __future__ import annotations
 

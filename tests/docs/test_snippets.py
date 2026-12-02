@@ -70,7 +70,7 @@ def _guard(event, args):
 
 
 sys.addaudithook(_guard)
-"""
+"""  # noqa: E501
 
 # Loading MHR, SOMA and SMPL-X from licensed files takes about a minute on a host whose
 # transparent huge pages stall large reads (NUMPY_MADVISE_HUGEPAGE=0 avoids it,

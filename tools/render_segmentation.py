@@ -1,13 +1,15 @@
 """Render the segmentation images embedded in ``docs/mass.md``.
 
-For SMPL, SMPL-X and MHR at zero shape, each segmentation the body has (authored, argmax) is drawn twice: a
-part-coloured surface and an exploded view of the parts (``<family>_<authored|argmax>_<surface|split>.png``).
-The argmax parts are the closed topology ``PartTopology.from_part_ids`` builds from the family's vertex labelling
-(``FamilySpec.parts.ids``); the authored split of SMPL and SMPL-X is the closed topology from the shipped segmentation
-archive, and the authored surfaces colour the studio's shipped per-vertex labellings. Rendering is headless
-matplotlib (Agg) with a fixed camera, fixed colours and a seeded colour permutation, so a rerun writes the same
-images. It reads the licensed weights under ``$BETTERHUMAN_MODELS_DIR``; a family whose weights are missing is
-reported and skipped. Regenerate the images with::
+For SMPL, SMPL-X and MHR at zero shape, each segmentation the body has (authored,
+argmax) is drawn twice: a part-coloured surface and an exploded view of the parts
+(``<family>_<authored|argmax>_<surface|split>.png``). The argmax parts are the closed
+topology ``PartTopology.from_part_ids`` builds from the family's vertex labelling
+(``FamilySpec.parts.ids``); the authored split of SMPL and SMPL-X is the closed topology
+from the shipped segmentation archive, and the authored surfaces colour the studio's
+shipped per-vertex labellings. Rendering is headless matplotlib (Agg) with a fixed
+camera, fixed colours and a seeded colour permutation, so a rerun writes the same
+images. It reads the licensed weights under ``$BETTERHUMAN_MODELS_DIR``; a family whose
+weights are missing is reported and skipped. Regenerate the images with::
 
     uv run python tools/render_segmentation.py
 """

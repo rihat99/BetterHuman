@@ -1,5 +1,6 @@
-"""Full SMPL-X next to a body-only SMPL-X (hands and face dropped), same pose,
-one metre apart.
+"""Full SMPL-X next to a body-only SMPL-X, same pose, one metre apart.
+
+The body-only SMPL-X has its hands and face dropped.
 
 uv run python examples/02_smplx_partial.py [--check]   # --check: build on the stand-in
                                                          server, check the swing, exit

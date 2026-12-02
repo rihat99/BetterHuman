@@ -1,5 +1,7 @@
-"""Convert SOMA-X release assets into one BetterHuman NPZ archive (format
-``better_human.soma`` v2, mid LOD, metres)."""
+"""Convert SOMA-X release assets into one BetterHuman NPZ archive.
+
+The archive has the format `better_human.soma` v2, holds the mid LOD and is in metres.
+"""
 
 from __future__ import annotations
 

@@ -20,7 +20,7 @@ PYPROJECT = Path(__file__).parents[2] / "pyproject.toml"
 
 @pytest.fixture(scope="module")
 def ini() -> dict:
-    """The `[tool.pytest.ini_options]` table of `pyproject.toml`."""
+    """Read the `[tool.pytest.ini_options]` table of `pyproject.toml`."""
     return tomllib.loads(PYPROJECT.read_text())["tool"]["pytest"]["ini_options"]
 
 

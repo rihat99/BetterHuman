@@ -1,6 +1,6 @@
-"""The benchmark runner: counters and wall time of BetterHuman's hot entry points, with the context to read them.
+"""The benchmark runner: counters and wall time of BetterHuman's hot entry points.
 
-Usage, from the repository root:
+It reports them with the context to read them. Usage, from the repository root:
 
     # The counter rows, checked against the thresholds.
     uv run python benchmarks/run.py --counters-only

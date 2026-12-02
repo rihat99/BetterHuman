@@ -616,7 +616,7 @@ def _pickle_loads(package: Path) -> list[str]:
             )
         ):
             found.append(
-                f"{path}, line {node.lineno if not isinstance(node, ast.keyword) else node.value.lineno}"
+                f"{path}, line {node.lineno if not isinstance(node, ast.keyword) else node.value.lineno}"  # noqa: E501
             )
 
     return found
