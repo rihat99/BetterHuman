@@ -1,7 +1,8 @@
-"""One loader for the SMPL family (SMPL, SMPL-H, SMPL-X, MANO, FLAME): a weight file plus a table.
+"""One loader for the SMPL family: SMPL, SMPL-H, SMPL-X, MANO and FLAME.
 
-Each loader builds in ``dtype`` torch.float32 or torch.float64 and raises
-:class:`~better_robot.exceptions.DtypeMismatchError` for another, like every family loader.
+Each model is a weight file plus a table. Each loader builds in `dtype` torch.float32
+or torch.float64 and raises `DtypeMismatchError` for another, like every family
+loader.
 """
 
 from __future__ import annotations
@@ -68,8 +69,14 @@ def _check_width(name: str, value: int, limit: int) -> int:
 def _pose_fields(
     table: _tables.FamilyTable, *counts: tuple[str, int]
 ) -> dict[str, tuple[str, ...]]:
-    """Each classic pose field's native joints from ``(field, joint count)`` pairs in native order after the root."""
-    fields, start = {}, 1
+    """Map each classic pose field to its native joints.
+
+    Args:
+        table: The family's table.
+        counts: (field, joint count) pairs, in native order after the root.
+    """
+    fields = {}
+    start = 1
     for name, count in counts:
         fields[name] = table.joint_names[start : start + count]
         start += count
@@ -80,12 +87,14 @@ def _parents_from_kintree(kintree_table: torch.Tensor) -> tuple[int, ...]:
     """Resolve a two-row native-id kintree table to column parent indices."""
     joint_ids = [int(value) for value in kintree_table[1].tolist()]
     columns_by_id = {joint_id: column for column, joint_id in enumerate(joint_ids)}
+
     parents = [-1]
     for column in range(1, len(joint_ids)):
         parent_id = int(kintree_table[0, column])
         if parent_id not in columns_by_id:
             raise FormatError(
-                f"kintree parent id {parent_id} for joint column {column} does not exist"
+                f"kintree parent id {parent_id} for joint column {column} "
+                "does not exist"
             )
         parents.append(columns_by_id[parent_id])
     return tuple(parents)
@@ -105,40 +114,62 @@ def _load_family(
     dtype: torch.dtype = torch.float32,
     device: torch.device | str | None = None,
 ) -> FamilySpec:
-    """Build a :class:`FamilySpec` from the ``arrays`` (``io.load.load_model_npz``) of the SMPL-family file ``path``.
+    """Build a `FamilySpec` from the arrays of the SMPL-family file `path`.
 
-    ``identity`` and ``streams`` give the requested width of each blend group; ``columns`` says
-    where each group lives in ``shapedirs`` (default: one group ``betas`` spanning the file).
-    ``drop`` names terminal joints to remove (hands, face); ``side`` fills MANO's ``{side}`` density categories. The
-    arrays are reduced in float64, then the spec is built once in ``dtype`` on ``device``; ``classic`` (with the hand
-    pose PCA) must already be there.
+    The arrays are reduced in float64, then the spec is built once in `dtype` on
+    `device`. `classic`, with the hand pose PCA, must already be there.
+
+    Args:
+        table: The family's table.
+        path: The weight file, named in errors.
+        arrays: The file's arrays, from `io.load.load_model_npz`.
+        identity: The requested width of each identity blend group.
+        streams: The requested width of each stream blend group.
+        columns: Where each group lives in `shapedirs`. None means one group `betas`
+            that spans the file.
+        drop: Terminal joints to remove (hands, face).
+        side: MANO's side, which fills its `{side}` density categories.
+        classic: The family's classic format.
+
+    Raises:
+        FormatError: A file with another vertex or joint count than the table.
+        ArgumentError: A group wider than its columns in the file.
     """
     num_vertices = arrays["v_template"].shape[0]
     if num_vertices != table.num_vertices:
         raise FormatError(
-            f"{path}: {table.name} weights hold {num_vertices} vertices; expected {table.num_vertices}. "
+            f"{path}: {table.name} weights hold {num_vertices} vertices; "
+            f"expected {table.num_vertices}. "
             f"Pass an unmodified {table.name} file."
         )
     joint_count = arrays["weights"].shape[-1]
     if joint_count != len(table.joint_names):
         raise FormatError(
-            f"{table.name} weights hold {joint_count} joints; expected {len(table.joint_names)}. "
+            f"{table.name} weights hold {joint_count} joints; "
+            f"expected {len(table.joint_names)}. "
             f"Pass an unmodified {table.name} file."
         )
+
+    # Cut each blend group to its requested width.
     device = torch.device("cpu" if device is None else device)
     shapedirs = arrays["shapedirs"]
     columns = columns or {"betas": slice(0, shapedirs.shape[-1])}
     bases: dict[str, torch.Tensor] = {}
     for name, width in (*identity.items(), *streams.items()):
-        start, available = columns[name].start, columns[name].stop - columns[name].start
+        start = columns[name].start
+        available = columns[name].stop - columns[name].start
         if width > available:
             raise ArgumentError(
-                f"num_{name}={width} exceeds the {available} {name} columns of {path}; pass at most that"
+                f"num_{name}={width} exceeds the {available} {name} columns of "
+                f"{path}; pass at most that"
             )
-        # A copy: a view would keep every column of the file alive (SMPL-X: 400 of them) in the spec.
+        # A copy: a view would keep every column of the file alive (SMPL-X: 400 of
+        # them) in the spec.
         bases[name] = shapedirs[..., start : start + width].to(
             device=device, dtype=dtype, copy=True
         )
+
+    # The file's per-joint arrays in float64, with one part per joint.
     posedirs = arrays["posedirs"].to(torch.float64)
     weights, indices = top_k_skin(arrays["weights"].to(torch.float64))
     closed_faces = None
@@ -146,32 +177,32 @@ def _load_family(
         _, closed_faces = shipped_segmentation(table.closed_segmentation)
         closed_faces = {part: faces.to(device) for part, faces in closed_faces.items()}
     density_tables = shipped_density_tables()
-    data = _reduce_joints(
-        _JointData(
-            table.joint_names,
-            _parents_from_kintree(arrays["kintree_table"]),
-            torch.arange(joint_count),
-            arrays["J_regressor"].to(torch.float64),
-            weights,
-            indices,
-            posedirs.reshape(-1, posedirs.shape[-1]).T.contiguous(),
-            Parts(
-                segment_vertices(weights, indices),
-                tuple(range(joint_count)),
-                tuple(
-                    category.format(side=side) for category in table.density_categories
-                ),
-                density_tables,
-                closed_faces,
-            ),
+    file_data = _JointData(
+        table.joint_names,
+        _parents_from_kintree(arrays["kintree_table"]),
+        torch.arange(joint_count),
+        arrays["J_regressor"].to(torch.float64),
+        weights,
+        indices,
+        posedirs.reshape(-1, posedirs.shape[-1]).T.contiguous(),
+        Parts(
+            segment_vertices(weights, indices),
+            tuple(range(joint_count)),
+            tuple(category.format(side=side) for category in table.density_categories),
+            density_tables,
+            closed_faces,
         ),
-        [table.joint_names.index(name) for name in drop],
     )
+
+    # Drop the joints of `drop`.
+    data = _reduce_joints(file_data, [table.joint_names.index(name) for name in drop])
+
     landmarks = None
     if table.keypoint_vertex_ids:
         landmarks = Landmarks(
             table.keypoint_names, torch.tensor(table.keypoint_vertex_ids, device=device)
         )
+
     return FamilySpec(
         name=table.name,
         template_vertices=arrays["v_template"].to(device=device, dtype=dtype),
@@ -202,14 +233,28 @@ def smpl(
     dtype: torch.dtype = torch.float32,
     device: torch.device | str | None = None,
 ) -> FamilySpec:
-    """SMPL (24 joints, 6890 vertices)."""
+    """Load SMPL, with 24 joints and 6890 vertices.
+
+    Args:
+        path: The weight file, or None for the file of `gender` under
+            `$BETTERHUMAN_MODELS_DIR/smpl`.
+        gender: "female", "male" or "neutral", in any case.
+        num_betas: The width of the identity group `betas`, 1 to 300.
+        dtype: float32 or float64.
+        device: The device of the spec, the CPU when None.
+
+    Raises:
+        ArgumentError: A `num_betas` out of range or wider than the file.
+        DtypeMismatchError: Another `dtype`.
+        FormatError: A file with another vertex or joint count.
+        UnknownNameError: Another `gender`.
+    """
     check_dtype(dtype)
     gender = _gender(gender)
-    path = weight_path(
-        _tables.SMPL.folder,
-        _tables.SMPL.file_pattern.format(gender=gender.upper()),
-        path=path,
-    )
+
+    filename = _tables.SMPL.file_pattern.format(gender=gender.upper())
+    path = weight_path(_tables.SMPL.folder, filename, path=path)
+
     return _load_family(
         _tables.SMPL,
         path,
@@ -232,7 +277,26 @@ def smplh(
     dtype: torch.dtype = torch.float32,
     device: torch.device | str | None = None,
 ) -> FamilySpec:
-    """SMPL+H (52 joints; the hand pose is given per joint, the file ships no hand PCA)."""
+    """Load SMPL+H, with 52 joints.
+
+    The hand pose is given per joint, because the file ships no hand PCA.
+
+    Args:
+        path: The weight file, or None for the file of `gender` under
+            `$BETTERHUMAN_MODELS_DIR/smplh`.
+        gender: "female", "male" or "neutral", in any case.
+        num_betas: The width of the identity group `betas`, 1 to 300.
+        hands: False drops the hand joints.
+        dtype: float32 or float64.
+        device: The device of the spec, the CPU when None.
+
+    Raises:
+        ArgumentError: A `num_betas` out of range or wider than the file, or a flag
+            that is not a bool.
+        DtypeMismatchError: Another `dtype`.
+        FormatError: A file with another vertex or joint count.
+        UnknownNameError: Another `gender`.
+    """
     check_flags(hands=hands)
     check_dtype(dtype)
     gender = _gender(gender)
@@ -240,6 +304,7 @@ def smplh(
     path = weight_path(
         table.folder, table.file_pattern.format(gender_lower=gender), path=path
     )
+
     drop = (
         ()
         if hands
@@ -248,6 +313,7 @@ def smplh(
             for j in (*table.left_hand_joints, *table.right_hand_joints)
         )
     )
+
     return _load_family(
         table,
         path,
@@ -281,25 +347,46 @@ def smplx(
     dtype: torch.dtype = torch.float32,
     device: torch.device | str | None = None,
 ) -> FamilySpec:
-    """SMPL-X (55 joints, 10475 vertices). Expression is a stream group; ``face=False`` drops it and the face joints.
+    """Load SMPL-X, with 55 joints and 10475 vertices.
 
-    ``num_pca_comps`` in ``[1, 45]`` makes the classic hand poses ``(..., num_pca_comps)`` PCA coefficients; ``None``
-    keeps full 45-D axis-angles. ``flat_hand_mean`` drops the hand mean pose.
+    Expression is a stream group.
+
+    Args:
+        path: The weight file, or None for the file of `gender` under
+            `$BETTERHUMAN_MODELS_DIR/smplx`.
+        gender: "female", "male" or "neutral", in any case.
+        num_betas: The width of the identity group `betas`, 1 to 300.
+        num_expression: The width of the stream group `expression`, 1 to 100.
+        hands: False drops the hand joints.
+        face: False drops the expression and the face joints.
+        flat_hand_mean: True drops the hand mean pose.
+        num_pca_comps: 1 to 45 makes the classic hand poses (..., num_pca_comps)
+            PCA coefficients. None keeps full 45-D axis-angles.
+        dtype: float32 or float64.
+        device: The device of the spec, the CPU when None.
+
+    Raises:
+        ArgumentError: A width out of range or wider than the file, or a flag that is
+            not a bool.
+        DtypeMismatchError: Another `dtype`.
+        FormatError: A file with another vertex or joint count.
+        UnknownNameError: Another `gender`.
     """
     check_flags(hands=hands, face=face, flat_hand_mean=flat_hand_mean)
     check_dtype(dtype)
     gender = _gender(gender)
     if num_pca_comps is not None:
         _check_width("num_pca_comps", num_pca_comps, HAND_DIM)
+
     table = _tables.SMPLX
-    path = weight_path(
-        table.folder, table.file_pattern.format(gender=gender.upper()), path=path
-    )
+    filename = table.file_pattern.format(gender=gender.upper())
+    path = weight_path(table.folder, filename, path=path)
     arrays = load_model_npz(path, SMPLX_SCHEMA)
 
     def floats(name: str) -> torch.Tensor:
         return arrays[name].to(device=device, dtype=dtype)
 
+    # The classic format holds the hand mean pose and the hand PCA.
     hand_fields = {"left_hand_pose": "l", "right_hand_pose": "r"}
     classic = SMPLFamilyFormat(
         SMPLXClassic,
@@ -324,6 +411,7 @@ def smplx(
             for name, suffix in hand_fields.items()
         },
     )
+
     drop = []
     if not face:
         drop += [table.joint_names[j] for j in table.face_joints]
@@ -332,6 +420,7 @@ def smplx(
             table.joint_names[j]
             for j in (*table.left_hand_joints, *table.right_hand_joints)
         ]
+
     streams = (
         {
             "expression": _check_width(
@@ -341,6 +430,7 @@ def smplx(
         if face
         else {}
     )
+
     return _load_family(
         table,
         path,
@@ -370,10 +460,25 @@ def mano(
     dtype: torch.dtype = torch.float32,
     device: torch.device | str | None = None,
 ) -> FamilySpec:
-    """MANO hand (16 joints, 778 vertices).
+    """Load the MANO hand, with 16 joints and 778 vertices.
 
-    ``num_pca_comps`` in ``[1, 45]`` makes the classic hand pose ``(..., num_pca_comps)`` PCA coefficients; ``None``
-    keeps full 45-D axis-angles. ``flat_hand_mean`` drops the hand mean pose.
+    Args:
+        path: The weight file, or None for the file of `side` under
+            `$BETTERHUMAN_MODELS_DIR/mano`.
+        side: "left" or "right".
+        num_betas: The width of the identity group `betas`, 1 to 10.
+        flat_hand_mean: True drops the hand mean pose.
+        num_pca_comps: 1 to 45 makes the classic hand pose (..., num_pca_comps) PCA
+            coefficients. None keeps full 45-D axis-angles.
+        dtype: float32 or float64.
+        device: The device of the spec, the CPU when None.
+
+    Raises:
+        ArgumentError: A width out of range or wider than the file, or a flag that is
+            not a bool.
+        DtypeMismatchError: Another `dtype`.
+        FormatError: A file with another vertex or joint count.
+        UnknownNameError: Another `side`.
     """
     check_flags(flat_hand_mean=flat_hand_mean)
     check_dtype(dtype)
@@ -381,11 +486,13 @@ def mano(
         raise UnknownNameError("side", side, valid=["left", "right"])
     if num_pca_comps is not None:
         _check_width("num_pca_comps", num_pca_comps, HAND_DIM)
+
     table = _tables.MANO
-    path = weight_path(
-        table.folder, table.file_pattern.format(side=side.upper()), path=path
-    )
+    filename = table.file_pattern.format(side=side.upper())
+    path = weight_path(table.folder, filename, path=path)
     arrays = load_model_npz(path, MANO_SCHEMA)
+
+    # The classic format holds the hand mean pose and the hand PCA.
     components = arrays["hands_components"].to(device=device, dtype=dtype)
     classic = SMPLFamilyFormat(
         MANOClassic,
@@ -397,6 +504,7 @@ def mano(
         if num_pca_comps is None
         else {"hand_pose": components[:num_pca_comps]},
     )
+
     return _load_family(
         table,
         path,
@@ -418,13 +526,33 @@ def flame(
     dtype: torch.dtype = torch.float32,
     device: torch.device | str | None = None,
 ) -> FamilySpec:
-    """FLAME head (5 joints, 5023 vertices); expression is a stream group like SMPL-X."""
+    """Load the FLAME head, with 5 joints and 5023 vertices.
+
+    Expression is a stream group, as in SMPL-X.
+
+    Args:
+        path: The weight file, or None for the file of `gender` under
+            `$BETTERHUMAN_MODELS_DIR/flame`.
+        gender: "female", "generic" or "male", in any case.
+        num_betas: The width of the identity group `betas`, 1 to 300.
+        num_expression: The width of the stream group `expression`, 1 to 100.
+        dtype: float32 or float64.
+        device: The device of the spec, the CPU when None.
+
+    Raises:
+        ArgumentError: A width out of range or wider than the file.
+        DtypeMismatchError: Another `dtype`.
+        FormatError: A file with another vertex or joint count.
+        UnknownNameError: Another `gender`.
+    """
     check_dtype(dtype)
     gender = _gender(gender, ("female", "generic", "male"))
+
     table = _tables.FLAME
     path = weight_path(
         table.folder, table.file_pattern.format(gender=gender), path=path
     )
+
     return _load_family(
         table,
         path,
