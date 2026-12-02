@@ -41,50 +41,60 @@ Meshes = list[tuple[np.ndarray, np.ndarray]]
 
 
 def _colors(num_parts: int) -> np.ndarray:
-    """``(num_parts, 3)`` distinct RGB colours, shuffled by a fixed seed so neighbouring parts contrast."""
-    samples = matplotlib.colormaps["gist_rainbow"](np.linspace(0.0, 1.0, num_parts))[
-        :, :3
-    ]
-    return samples[np.random.default_rng(0).permutation(num_parts)]
+    """Return (num_parts, 3) distinct RGB colours, shuffled by a fixed seed.
+
+    The shuffle makes neighbouring parts contrast.
+    """
+    colormap = matplotlib.colormaps["gist_rainbow"]
+    samples = colormap(np.linspace(0.0, 1.0, num_parts))[:, :3]
+    order = np.random.default_rng(0).permutation(num_parts)
+    return samples[order]
 
 
 def _to_plot(points: np.ndarray) -> np.ndarray:
-    """Model ``(x, y up, z forward)`` coordinates ``(..., 3)`` as matplotlib's ``(x, depth, up)``."""
+    """Map model coordinates to matplotlib's (x, depth, up).
+
+    Model points (..., 3) are (x, y up, z forward).
+    """
     return points[..., [0, 2, 1]]
 
 
 def _render(
     triangles: np.ndarray, face_rgb: np.ndarray, path: Path, *, wide: bool
 ) -> None:
-    """Draw shaded triangles ``(F, 3, 3)`` (plot space) coloured ``face_rgb (F, 3)`` from a fixed rear camera.
+    """Draw shaded triangles from a fixed rear camera and save the image.
 
-    ``wide`` widens the figure for the exploded views, which spread sideways.
+    Args:
+        triangles: (F, 3, 3) triangles in plot space.
+        face_rgb: (F, 3) colour of each face.
+        path: The image file to write.
+        wide: Widen the figure for the exploded views, which spread sideways.
     """
+    # Shade each face by the angle between its unit normal and one fixed light.
     edges = triangles[:, 1:, :] - triangles[:, :1, :]
     normals = np.cross(edges[:, 0], edges[:, 1])
     norms = np.linalg.norm(normals, axis=1, keepdims=True)
     normals = np.divide(normals, norms, out=np.zeros_like(normals), where=norms > 0)
-    facecolors = np.clip(
-        face_rgb * (0.4 + 0.6 * np.abs(normals @ _LIGHT))[:, None], 0.0, 1.0
-    )
+    shade = 0.4 + 0.6 * np.abs(normals @ _LIGHT)
+    facecolors = np.clip(face_rgb * shade[:, None], 0.0, 1.0)
 
     figure = plt.figure(figsize=(6.5 if wide else 4.5, 6.5))
     axes = figure.add_subplot(111, projection="3d")
-    axes.add_collection3d(
-        Poly3DCollection(
-            triangles, facecolors=facecolors, edgecolors=(0, 0, 0, 0.08), linewidths=0.1
-        )
+    collection = Poly3DCollection(
+        triangles, facecolors=facecolors, edgecolors=(0, 0, 0, 0.08), linewidths=0.1
     )
-    lower, upper = (
-        triangles.reshape(-1, 3).min(axis=0),
-        triangles.reshape(-1, 3).max(axis=0),
-    )
+    axes.add_collection3d(collection)
+
+    # Fit the axes to the mesh at equal scale, and look from behind.
+    lower = triangles.reshape(-1, 3).min(axis=0)
+    upper = triangles.reshape(-1, 3).max(axis=0)
     axes.set_xlim(lower[0], upper[0])
     axes.set_ylim(lower[1], upper[1])
     axes.set_zlim(lower[2], upper[2])
     axes.set_box_aspect(upper - lower)
     axes.view_init(elev=8.0, azim=-90.0)
     axes.set_axis_off()
+
     figure.subplots_adjust(left=0.0, right=1.0, bottom=0.0, top=1.0)
     figure.savefig(path, dpi=150)
     plt.close(figure)
@@ -94,8 +104,12 @@ def _render(
 def _surface(
     vertices: np.ndarray, faces: np.ndarray, labels: torch.Tensor, colors: np.ndarray
 ) -> tuple:
-    """Triangles and colours of the intact mesh, each face in the colour of the part it joins (grey: unlabelled)."""
-    face_labels = PartTopology.face_parts(torch.from_numpy(faces), labels).numpy()
+    """Return the triangles and face colours of the intact mesh.
+
+    Each face takes the colour of the part it joins, and grey when it joins none.
+    """
+    face_tensor = torch.from_numpy(faces)
+    face_labels = PartTopology.face_parts(face_tensor, labels).numpy()
     face_rgb = np.where(
         face_labels[:, None] >= 0, colors[np.clip(face_labels, 0, None)], _UNLABELLED
     )
@@ -103,9 +117,15 @@ def _surface(
 
 
 def _split(meshes: Meshes, colors: np.ndarray, centroid: np.ndarray) -> tuple:
-    """Triangles and colours of the part meshes ``(vertices, faces)``, each pushed out from the body ``centroid``.
+    """Return the triangles and colours of the part meshes, each pushed out.
 
-    An open shell may be empty: a labelled part can hold no face of its own.
+    Each part moves away from the body centroid. An open shell may be empty: a
+    labelled part can hold no face of its own.
+
+    Args:
+        meshes: (vertices, faces) of each part.
+        colors: (P, 3) colour of each part.
+        centroid: (3,) centroid of the body.
     """
     triangles, face_rgb = [], []
     for color, (vertices, faces) in zip(colors, meshes, strict=True):
@@ -120,7 +140,13 @@ def _split(meshes: Meshes, colors: np.ndarray, centroid: np.ndarray) -> tuple:
 def _closed_meshes(
     topology: PartTopology, vertices: torch.Tensor, joints: torch.Tensor
 ) -> Meshes:
-    """The closed part meshes of ``topology`` on the rest mesh ``vertices (V, 3)`` and joints ``joints (J, 3)``."""
+    """Return the closed part meshes of `topology` as NumPy arrays.
+
+    Args:
+        topology: The part topology.
+        vertices: (V, 3) rest mesh.
+        joints: (J, 3) rest joints.
+    """
     return [
         (part.numpy(), faces.numpy())
         for part, faces in topology.meshes(vertices, joints)
@@ -128,19 +154,24 @@ def _closed_meshes(
 
 
 def _shipped_labels(family: str, num_vertices: int) -> tuple[torch.Tensor, int]:
-    """The studio's shipped per-vertex labelling of ``family``: ``(labels (V,), number of parts)``, ``-1`` unlabelled.
+    """Return the studio's shipped per-vertex labelling of `family`.
 
     Parts are numbered in sorted name order.
+
+    Returns:
+        (V,) part of each vertex, -1 when unlabelled, and the number of parts.
     """
     asset = (
         resources.files("better_human.studio.assets")
         / f"{family}_vert_segmentation.json"
     )
+    document = json.loads(asset.read_text())
     parts = bh.io.upgrade(
-        json.loads(asset.read_text()),
+        document,
         format="better_human.studio.segmentation",
         source=str(asset),
     )
+
     labels = torch.full((num_vertices,), -1, dtype=torch.long)
     for index, name in enumerate(sorted(parts["parts"])):
         labels[parts["parts"][name]] = index
@@ -148,17 +179,21 @@ def _shipped_labels(family: str, num_vertices: int) -> tuple[torch.Tensor, int]:
 
 
 def _render_family(family: str, human: bh.HumanModel, out_dir: Path) -> None:
-    """Write the argmax images of ``family`` and, for a family with an authored segmentation, the authored ones."""
+    """Write the segmentation images of one family.
+
+    Every family gets the argmax images, and a family with an authored segmentation
+    also gets the authored ones.
+    """
+    # The rest mesh at zero shape.
     spec = human.spec
     identity = human.bake()
-    vertices, joints = (
-        identity.rest_vertices.detach().cpu(),
-        identity.rest_joint_translations.detach().cpu(),
-    )
+    vertices = identity.rest_vertices.detach().cpu()
+    joints = identity.rest_joint_translations.detach().cpu()
     faces = spec.faces.cpu().numpy()
     points = vertices.numpy()
     centroid = points.mean(axis=0)
 
+    # Argmax parts: the closed topology built from the family's vertex labelling.
     part_ids = spec.parts.ids.cpu()
     colors = _colors(spec.parts.count)
     argmax = PartTopology.from_part_ids(
@@ -169,14 +204,17 @@ def _render_family(family: str, human: bh.HumanModel, out_dir: Path) -> None:
         out_dir / f"{family}_argmax_surface.png",
         wide=False,
     )
+    argmax_meshes = _closed_meshes(argmax, vertices, joints)
     _render(
-        *_split(_closed_meshes(argmax, vertices, joints), colors, centroid),
+        *_split(argmax_meshes, colors, centroid),
         out_dir / f"{family}_argmax_split.png",
         wide=True,
     )
     if family not in ("smpl", "smplx"):
         return
 
+    # Authored parts: the studio's labelling on the surface, and the closed topology
+    # of the shipped segmentation in the split.
     labels, num_parts = _shipped_labels(family, len(points))
     colors = _colors(num_parts)
     _render(
@@ -185,8 +223,9 @@ def _render_family(family: str, human: bh.HumanModel, out_dir: Path) -> None:
         wide=False,
     )
     meshes = _closed_meshes(human.part_topology, vertices, joints)
+    part_colors = _colors(len(meshes))
     _render(
-        *_split(meshes, _colors(len(meshes)), centroid),
+        *_split(meshes, part_colors, centroid),
         out_dir / f"{family}_authored_split.png",
         wide=True,
     )
@@ -205,6 +244,8 @@ def main() -> None:
     )
     out_dir = parser.parse_args().out_dir
     out_dir.mkdir(parents=True, exist_ok=True)
+
+    # A family whose weights are missing is reported and skipped.
     for family in FAMILIES:
         try:
             human = bh.load(family)
