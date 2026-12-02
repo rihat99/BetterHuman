@@ -1,13 +1,21 @@
-"""Golden parity of SMPL, SMPL+H and SMPL-X against the pinned upstream smplx, on random and on licensed weights.
+"""Golden parity of the SMPL family against the pinned upstream smplx.
 
-``tools/parity/smplx/dump_{smpl,smplh,smplx}.py`` wrote the oracle's outputs on one grid of cases per family, from two
-weight sources. ``random``: the tracked archives ``tests/support/random_weights/<family>_random.npz`` (written by
-``tools/parity/smplx/make_random_archive.py``, random weights in each family's upstream layout), goldens in
-``tests/parity/smplx/random/<family>/``, full tier. ``licensed``: the neutral SMPL and SMPL-X weights of the models
-directory, goldens in ``$BETTERHUMAN_MODELS_DIR/goldens/<family>_neutral/``, release tier (marked ``licensed``). One
-evaluator runs both, 1e-6 m in float64 and float32. The models load with ``density=None``: mass does not enter
-vertices or joints. Each random archive is read once per session (``tests.support.random_archives``); every option
-set runs the full loader.
+The families are SMPL, SMPL+H and SMPL-X, on random and on licensed weights.
+`tools/parity/smplx/dump_{smpl,smplh,smplx}.py` wrote the oracle's outputs on one grid
+of cases per family, from two weight sources:
+
+- `random`: the tracked archives `tests/support/random_weights/<family>_random.npz`
+  (written by `tools/parity/smplx/make_random_archive.py`, random weights in each
+  family's upstream layout), goldens in `tests/parity/smplx/random/<family>/`, full
+  tier.
+- `licensed`: the neutral SMPL and SMPL-X weights of the models directory, goldens in
+  `$BETTERHUMAN_MODELS_DIR/goldens/<family>_neutral/`, release tier (marked
+  `licensed`).
+
+One evaluator runs both, 1e-6 m in float64 and float32. The models load with
+`density=None`: mass does not enter vertices or joints. Each random archive is read
+once per session (`tests.support.random_archives`), and every option set runs the full
+loader.
 """
 
 from __future__ import annotations
@@ -28,16 +36,21 @@ from tests.support.random_archives import random_weight_arrays, random_weight_sp
 
 GOLDENS = Path(__file__).parent / "random"
 ATOL = 1e-6
-#: Least motion in metres per unit coefficient of every joint, the root included, with the first ten shape columns
-#: and the first ten expression columns (norm of its ``(3, 10)`` block of ``J_regressor @ shapedirs``): a joint that
-#: stays put would leave its shape-dependent pivot untested (the classic root pivots at ``transl + root_offset``).
+
+# Least motion in metres per unit coefficient of every joint, the root included, with
+# the first ten shape columns and the first ten expression columns (norm of its (3, 10)
+# block of J_regressor @ shapedirs). A joint that stays put would leave its
+# shape-dependent pivot untested (the classic root pivots at transl + root_offset).
 MIN_JOINT_SHAPE_MOTION = 1e-3
-#: First column of each blend group in an archive's ``shapedirs``; SMPL-X stores 300 shape then 100 expression columns.
+
+# First column of each blend group in an archive's shapedirs; SMPL-X stores 300 shape
+# then 100 expression columns.
 _GROUP_COLUMNS = {
     "smpl": {"betas": 0},
     "smplh": {"betas": 0},
     "smplx": {"betas": 0, "expression": 300},
 }
+
 _SMPL_GRID = (
     "beta_minus_two",
     "beta_plus_two",
@@ -45,7 +58,8 @@ _SMPL_GRID = (
     *(f"random_{index:02d}" for index in range(8)),
     "root_wart",
 )
-#: family -> (classic type, the dump script's case names).
+
+# family -> (classic type, the dump script's case names).
 FAMILIES: dict[str, tuple[type, tuple[str, ...]]] = {
     "smpl": (SMPLClassic, (*_SMPL_GRID, "zero")),
     "smplh": (SMPLHClassic, (*_SMPL_GRID, "left_hand", "right_hand", "zero")),
@@ -77,12 +91,16 @@ FAMILIES: dict[str, tuple[type, tuple[str, ...]]] = {
         ),
     ),
 }
-#: family -> the licensed neutral weights ``(loader, folder, file)``; SMPL+H has no licensed goldens.
+
+# family -> the licensed neutral weights (loader, folder, file); SMPL+H has no licensed
+# goldens.
 LICENSED = {
     "smpl": (bh.families.smpl, "smpl", "SMPL_NEUTRAL.npz"),
     "smplx": (bh.families.smplx, "smplx", "SMPLX_NEUTRAL.npz"),
 }
-#: ``(source, family)``: every family on its random archive, and the families with licensed goldens.
+
+# (source, family): every family on its random archive, and the families with licensed
+# goldens.
 SOURCES = [
     *(("random", family) for family in FAMILIES),
     *(("licensed", family) for family in LICENSED),
@@ -91,7 +109,7 @@ _MODELS: dict[tuple[Any, ...], bh.HumanModel] = {}
 
 
 def _case(source: str, *values: str) -> Any:
-    """A test case of ``source``, marked ``licensed`` when its goldens are."""
+    """Return a test case of `source`, marked `licensed` when its goldens are."""
     return pytest.param(
         source,
         *values,
@@ -101,7 +119,10 @@ def _case(source: str, *values: str) -> Any:
 
 
 def _goldens(source: str, family: str) -> Path:
-    """The golden directory of ``source``; the licensed one is read only when a test runs, never at collection."""
+    """Return the golden folder of `source` and `family`.
+
+    The licensed one is read only when a test runs, never at collection.
+    """
     return GOLDENS / family if source == "random" else golden_dir(f"{family}_neutral")
 
 
@@ -113,6 +134,7 @@ def _model(
     *,
     stream_joints: bool,
 ) -> bh.HumanModel:
+    """Return the model of a source, family, dtype and option set, built once."""
     key = (source, family, dtype, stream_joints, *sorted(options.items()))
     if key not in _MODELS:
         if source == "random":
@@ -127,9 +149,14 @@ def _model(
 
 
 def _options(golden: np.lib.npyio.NpzFile) -> dict[str, Any]:
-    """The loader options a golden was dumped with: its shape width, and for SMPL-X the grid's stored options."""
+    """Return the loader options a golden was dumped with.
+
+    They are its shape width, and for SMPL-X the grid's stored options.
+    """
     if "num_pca_comps" not in golden.files:
         return {"num_betas": golden["betas"].shape[-1]}
+
+    # A negative stored PCA count stands for None.
     stored_pca = int(golden["num_pca_comps"])
     return {
         "num_betas": int(golden["num_betas"]),
@@ -147,11 +174,15 @@ def _errors(
     *,
     stream_joints: bool = True,
 ) -> tuple[float, float]:
-    """Largest vertex and joint distances in metres between the model on ``case``'s classic inputs and its golden."""
+    """Return the largest vertex and joint distances of one case, in metres.
+
+    The model runs on the case's classic inputs and is compared with its golden.
+    """
     classic_type = FAMILIES[family][0]
-    with np.load(
-        _goldens(source, family) / f"{case}.npz", allow_pickle=False
-    ) as golden:
+
+    # The model, the classic inputs and the expected outputs of the case.
+    path = _goldens(source, family) / f"{case}.npz"
+    with np.load(path, allow_pickle=False) as golden:
         human = _model(
             source, family, dtype, _options(golden), stream_joints=stream_joints
         )
@@ -163,10 +194,12 @@ def _errors(
         )
         expected_vertices = torch.from_numpy(golden["vertices"]).to(dtype)
         expected_joints = torch.from_numpy(golden["joints"]).to(dtype)
+
     identity, q, streams = bh.from_classic(human, classic)
     state = identity.forward(q, streams)
     vertex_error = (state.vertices - expected_vertices).abs().max().item()
-    return vertex_error, (state.joint_translations - expected_joints).abs().max().item()
+    joint_error = (state.joint_translations - expected_joints).abs().max().item()
+    return vertex_error, joint_error
 
 
 @pytest.mark.parametrize(("source", "family"), [_case(*pair) for pair in SOURCES])
@@ -181,7 +214,10 @@ def test_goldens_are_the_dump_grid(source: str, family: str) -> None:
 @pytest.mark.parametrize("family", FAMILIES)
 def test_every_random_weight_joint_moves_with_shape(family: str) -> None:
     arrays = random_weight_arrays(family)
-    regressor, shapedirs = arrays["J_regressor"].double(), arrays["shapedirs"].double()
+    regressor = arrays["J_regressor"].double()
+    shapedirs = arrays["shapedirs"].double()
+
+    # Each joint's motion per unit coefficient of the first ten columns of each group.
     for group, start in _GROUP_COLUMNS[family].items():
         joint_bases = torch.einsum(
             "jv,vcs->jcs", regressor, shapedirs[..., start : start + 10]
@@ -189,8 +225,10 @@ def test_every_random_weight_joint_moves_with_shape(family: str) -> None:
         motion = torch.linalg.vector_norm(joint_bases, dim=(1, 2))
         still = torch.nonzero(motion < MIN_JOINT_SHAPE_MOTION).flatten().tolist()
         assert not still, (
-            f"{family}: joints {still} move less than {MIN_JOINT_SHAPE_MOTION} m per unit {group} coefficient, so the "
-            "random-weight gate cannot see their shape-dependent pivots; regenerate the archive"
+            f"{family}: joints {still} move less than "
+            f"{MIN_JOINT_SHAPE_MOTION} m per unit {group} coefficient, so the "
+            "random-weight gate cannot see their shape-dependent pivots; "
+            "regenerate the archive"
         )
 
 
@@ -217,8 +255,12 @@ def test_parity(source: str, family: str, case: str, dtype: torch.dtype) -> None
 
 @pytest.mark.licensed
 def test_smplx_static_joints_are_approximate() -> None:
-    """``stream_joints=False`` keeps the expression-free joints: measured on ``expression_plus_two`` (float64) the
-    joint error is 1.17e-3 m and the vertex error 5.8e-10 m."""
+    """SMPL-X with static joints is approximate: its error stays in (1e-5, 2e-3) m.
+
+    `stream_joints=False` keeps the expression-free joints. Measured on
+    `expression_plus_two` (float64), the joint error is 1.17e-3 m and the vertex error
+    5.8e-10 m.
+    """
     error = max(
         _errors(
             "licensed",
