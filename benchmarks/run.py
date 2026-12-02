@@ -103,7 +103,7 @@ CUDA_THRESHOLDS = THRESHOLDS.with_name(f"{THRESHOLDS.stem}-cuda.json")
 #: (``--rows``) moved by up to 0.45 %, as the caching allocator reused other blocks. One piece of ``part_inertias``
 #: raised the Dempster rows' peaks by 58 % (B64, with backward) to 566 % (B1024, forward).
 MEMORY_MARGIN = 0.05
-#: At 1024 SMPL bodies ``part_inertias`` splits the faces into chunks on CUDA.
+#: On CUDA ``part_inertias`` integrates 1 SMPL body in one piece and 64 and 1024 in 2 and 30 chunks of 35 bodies.
 MEMORY_BATCHES = (1, 64, 1024)
 #: The bake rows: ``(prefix, density, mass)`` of ``body.bake(betas=betas, mass=mass).forward(q).vertices``.
 BAKES = (
