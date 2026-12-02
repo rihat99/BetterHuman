@@ -1,10 +1,16 @@
-"""Every public type has a short repr (principle 4.9): one line, under 120 characters, its name,
-and its own (neither the default ``<module.Class object at 0x...>`` nor a dataclass repr that prints its tensors).
+"""Every public type has a short repr of its own (principle 4.9).
 
-``BUILDERS`` builds each public class of the ``__all__`` tree (``better_robot.testing.public_objects``, each class
-once, under the first path that lists it) from the random-weight SMPL-X archive (the studio from the SMPL one, on
-BetterRobot's stand-in server) or from tensors large enough that a repr printing them spans lines. ``NO_INSTANCE`` holds the reasoned exceptions. The reprs of ``HumanModel``,
-``Identity`` and ``HumanState`` name the family, and the model's also its sizes, dtype and device.
+The repr is one line, under 120 characters, starts with the type's name, and is the
+type's own: neither the default `<module.Class object at 0x...>` nor a dataclass repr
+that prints its tensors.
+
+`BUILDERS` builds each public class of the `__all__` tree
+(`better_robot.testing.public_objects`, each class once, under the first path that
+lists it). It builds from the random-weight SMPL-X archive (the studio from the SMPL
+one, on BetterRobot's stand-in server), or from tensors large enough that a repr
+printing them spans lines. `NO_INSTANCE` holds the reasoned exceptions. The reprs of
+`HumanModel`, `Identity` and `HumanState` name the family, and the model's also its
+sizes, dtype and device.
 """
 
 from __future__ import annotations
@@ -45,17 +51,19 @@ NO_INSTANCE: dict[str, str] = {
 
 @cache
 def _identity() -> bh.Identity:
+    """Bake two subjects of the random SMPL-X model, once."""
     return random_weight_smplx().bake(
         betas=torch.zeros(2, random_weight_smplx().spec.identity_groups["betas"])
     )
 
 
 def _state() -> bh.HumanState:
+    """Pose the two subjects in a (3, 2) batch of neutral configurations."""
     return _identity().forward(random_weight_smplx().model.q_neutral.expand(3, 2, -1))
 
 
 def _filled(cls: type, shape: tuple[int, ...], **given: object) -> object:
-    """``cls`` with every field not in ``given`` a zero tensor of ``shape``."""
+    """Build `cls` with every field not in `given` a zero tensor of `shape`."""
     zeros = {
         item.name: torch.zeros(shape)
         for item in dataclasses.fields(cls)
@@ -65,12 +73,14 @@ def _filled(cls: type, shape: tuple[int, ...], **given: object) -> object:
 
 
 def _studio() -> HumanStudio:
-    """The studio on the random SMPL archive, placed where ``families.smpl`` looks, on BetterRobot's stand-in server."""
+    """Open the studio on the random SMPL archive and a stand-in server."""
+    # The archive goes where `families.smpl` looks for its weights.
     with tempfile.TemporaryDirectory() as folder:
         (Path(folder) / "smpl").mkdir()
         shutil.copy(
             ARCHIVES / "smpl_random.npz", Path(folder) / "smpl" / "SMPL_NEUTRAL.npz"
         )
+
         with mock.patch.dict(os.environ, {"BETTERHUMAN_MODELS_DIR": folder}):
             return HumanStudio(
                 server=FakeServer(),
@@ -128,17 +138,19 @@ BUILDERS: dict[str, Callable[[], object]] = {
 
 
 def _public_classes() -> dict[str, type]:
-    """Each public class once, under the first path that lists it."""
+    """Map each public class once, under the first path that lists it."""
     found: dict[int, tuple[str, type]] = {}
     for path, value in public_objects("better_human").items():
         if inspect.isclass(value):
             found.setdefault(id(value), (path, value))
+
     return dict(found.values())
 
 
 def test_every_public_class_is_built_or_has_a_reason() -> None:
-    """A new public class needs a builder here (or a reason in ``NO_INSTANCE``)."""
+    """Every public class has a builder here or a reason in `NO_INSTANCE`."""
     classes = _public_classes()
+
     assert not BUILDERS.keys() & NO_INSTANCE.keys()
     assert sorted(classes.keys() - BUILDERS.keys() - NO_INSTANCE.keys()) == []
     assert sorted((BUILDERS.keys() | NO_INSTANCE.keys()) - classes.keys()) == []
@@ -146,9 +158,11 @@ def test_every_public_class_is_built_or_has_a_reason() -> None:
 
 @pytest.mark.parametrize("path", sorted(BUILDERS))
 def test_repr_is_one_short_line_naming_the_type(path: str) -> None:
+    """The repr is one line under 120 characters, the type's name and its own."""
     value = BUILDERS[path]()
     name = path.rsplit(".", 1)[-1]
     assert type(value).__name__ == name
+
     text = repr(value)
     assert "\n" not in text and len(text) < 120 and text.startswith(f"{name}("), (
         f"{path}: {text[:200]!r}"
@@ -160,9 +174,11 @@ def test_repr_is_one_short_line_naming_the_type(path: str) -> None:
 
 @pytest.mark.slow
 def test_record_0001_reprs_name_the_family(tmp_path: Path) -> None:
+    """The reprs of a model, an identity and a state name the family."""
     human = bh.HumanModel.from_spec(flame_spec(tmp_path), density=None)
     identity = human.bake(betas=torch.zeros(2, 100, dtype=torch.float64))
     state = identity.forward(identity.model.q_neutral.expand(3, 2, identity.model.nq))
+
     assert (
         repr(human)
         == "HumanModel(flame, vertices=5023, joints=5, dtype=torch.float64, device=cpu)"
