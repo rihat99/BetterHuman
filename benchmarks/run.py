@@ -266,11 +266,12 @@ def peak_bytes(call: Callable[[], Any]) -> int:
 
 
 def check_memory(rows: list[dict[str, Any]], selected: set[str] | None) -> list[str]:
-    """Each problem of the memory ``rows`` against ``CUDA_THRESHOLDS`` (module docstring), as one line naming its fix."""
+    """Each problem of the memory ``rows`` against ``CUDA_THRESHOLDS`` (module docstring), one line naming its fix."""
     if not CUDA_THRESHOLDS.exists():
         return [
-            f"no memory thresholds for torch {torch.__version__}: on a clean commit run `uv run python benchmarks/run.py "
-            f"--device cuda --memory-only --out {CUDA_THRESHOLDS.relative_to(REPO_ROOT)}` and commit that file alone"
+            f"no memory thresholds for torch {torch.__version__}: on a clean commit run `uv run python "
+            f"benchmarks/run.py --device cuda --memory-only --out {CUDA_THRESHOLDS.relative_to(REPO_ROOT)}` and commit "
+            "that file alone"
         ]
     limits = {row["row"]: row for row in json.loads(CUDA_THRESHOLDS.read_text())["rows"]}
     measured = {row["row"]: row for row in rows}

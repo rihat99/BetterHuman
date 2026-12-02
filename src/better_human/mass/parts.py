@@ -183,7 +183,7 @@ def _face_moments(centered: torch.Tensor, faces: torch.Tensor) -> torch.Tensor:
 
 
 def _sum_into_parts(parts: torch.Tensor, num_parts: int, dtype: torch.dtype) -> Callable[[torch.Tensor], torch.Tensor]:
-    """The function that sums the ``M`` columns of ``values (..., K, M)`` into their parts ``parts (M,)``: ``(..., K, P)``.
+    """The function that sums the columns of ``values (..., K, M)`` into their parts ``parts (M,)``: ``(..., K, P)``.
 
     A scatter_add on CPU, where it costs a pass over ``values`` (index_add adds one index at a time on one thread); a
     product with a one-hot ``(M, P)`` table in ``dtype`` on CUDA, where the atomic adds of a scatter_add into few parts

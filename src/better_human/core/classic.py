@@ -57,9 +57,10 @@ def from_classic(
 ) -> tuple[Identity, torch.Tensor, dict[str, torch.Tensor]]:
     """``(identity, q (..., nq), streams)`` of a family's ``*Classic`` parameters; the identity is baked from them.
 
-    An omitted field is zero. ``mass`` is :meth:`HumanModel.bake`'s: ``False`` leaves out the part inertias. Raises :class:`~better_robot.exceptions.ArgumentError` when ``human`` is not a
-    :class:`HumanModel`, when ``classic`` is not the family's ``*Classic`` or sets a field the model was loaded without
-    (``hands=False``, ``face=False``, ``expression=False``); :class:`~better_robot.exceptions.ShapeError`,
+    An omitted field is zero. ``mass`` is :meth:`HumanModel.bake`'s: ``False`` leaves out the part inertias. Raises
+    :class:`~better_robot.exceptions.ArgumentError` when ``human`` is not a :class:`HumanModel`, when ``classic`` is not
+    the family's ``*Classic`` or sets a field the model was loaded without (``hands=False``, ``face=False``,
+    ``expression=False``); :class:`~better_robot.exceptions.ShapeError`,
     :class:`~better_robot.exceptions.DtypeMismatchError` or :class:`~better_robot.exceptions.DeviceMismatchError`
     for a field of another trailing shape, dtype (float32 and float64 only) or device, and ``ShapeError`` for fields
     whose batch shapes do not broadcast; ``TypeError`` for a field that is not a tensor.
