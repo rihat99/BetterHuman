@@ -1,8 +1,11 @@
-"""Every SMPL-family loader reads a file of exactly its table's vertex count (FormatError naming the file).
+"""Tests that every SMPL-family loader checks the vertex count of its file.
 
-The shipped landmarks (SMPL, SMPL-H, SMPL-X), contact frames (SMPL-X) and closed segmentation (SMPL) index the
-authored meshes: a file with fewer or more vertices is not the family's file, and with more its landmarks would land
-on other vertices. Synthetic files of each family's joint count, without weights.
+Every SMPL-family loader reads a file of exactly its table's vertex count, and raises a
+FormatError naming the file otherwise. The shipped landmarks (SMPL, SMPL-H, SMPL-X),
+contact frames (SMPL-X) and closed segmentation (SMPL) index the authored meshes. A
+file with fewer or more vertices is not the family's file, and with more its landmarks
+would land on other vertices. The tests use synthetic files of each family's joint
+count, without weights.
 """
 
 from __future__ import annotations
@@ -30,6 +33,7 @@ def test_a_file_with_another_vertex_count_raises(
     found = expected + 1 if more else 50
     path = write_family(tmp_path, family, num_vertices=found)
     message = f"{path}: {family} weights hold {found} vertices; expected {expected}."
+
     with pytest.raises(FormatError, match=re.escape(message)):
         getattr(bh.families, family)(path)
 
