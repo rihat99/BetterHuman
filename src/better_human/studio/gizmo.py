@@ -86,6 +86,7 @@ class GizmoController:
             # being hidden.
             on_top=True,
         )
+
         self.on_status(f"posing {name!r} ({handle.kind})")
 
     def clear(self) -> None:
