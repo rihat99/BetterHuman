@@ -79,7 +79,7 @@ class SegmentEditor:
         on_add = locked(lambda _=None: self.add_part(self.new_part.value))
         sidebar.button("Segment", "Add part", on_click=on_add)
 
-        # The two ways to paint: a sphere brush and a marquee.
+        # Paint with a sphere brush of the chosen radius.
         on_paint = locked(lambda value: self.set_painting(bool(value)))
         self.paint_toggle = sidebar.checkbox(
             "Segment",
@@ -91,6 +91,8 @@ class SegmentEditor:
             self.brush = gui.add_slider(
                 "Brush radius", min=0.005, max=0.2, step=0.005, initial_value=0.03
             )
+
+        # Or select vertices with a marquee.
         on_marquee = locked(lambda _=None: self.start_marquee())
         sidebar.button("Segment", "Marquee select", on_click=on_marquee)
 
@@ -138,7 +140,9 @@ class SegmentEditor:
         self,
         enabled: bool,  # noqa: FBT001 - the switch is the main operand
     ) -> None:
-        """Enter or leave sphere-brush painting, which excludes the other click modes.
+        """Enter or leave sphere-brush painting.
+
+        The mode excludes the other click modes.
 
         Args:
             enabled: Whether to start painting.
@@ -169,7 +173,9 @@ class SegmentEditor:
         self.refresh()
 
     def paint(self, center: np.ndarray) -> None:
-        """Assign every vertex within the brush radius of a point to the active part.
+        """Assign the vertices near a point to the active part.
+
+        Near means within the brush radius.
 
         Args:
             center: (3,) center of the brush.
@@ -179,9 +185,10 @@ class SegmentEditor:
         self.assign(ids)
 
     def assign(self, vertex_ids: np.ndarray) -> None:
-        """Assign vertices to the active part, and mark that part in the edit overlay.
+        """Assign vertices to the active part.
 
-        The unassigned part stores the label -1, and the overlay then marks nothing.
+        The edit overlay then marks the part's vertices. The unassigned part stores the
+        label -1, and the overlay then marks nothing.
 
         Args:
             vertex_ids: (n,) vertex indices.
@@ -283,6 +290,7 @@ class SegmentEditor:
         # The parts and their frames: the body's own parts while the segmentation is
         # theirs, else the painted parts with centroid caps.
         authored = body.part_topology is not None and num_parts == body.spec.parts.count
+
         if authored and torch.equal(
             torch.as_tensor(session.part_ids).to(body.spec.parts.ids),
             body.spec.parts.ids,
