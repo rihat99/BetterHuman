@@ -96,7 +96,7 @@ def vertex_colors(session: StudioSession) -> np.ndarray:
 def part_meshes(
     session: StudioSession, rest_vertices: torch.Tensor
 ) -> tuple[list[tuple[int, np.ndarray, np.ndarray, np.ndarray]], bool]:
-    """Cut the rest vertices into one mesh per part, closed where the parts close.
+    """Cut the rest vertices into one mesh per part, closed where possible.
 
     Closed meshes (`PartTopology.from_part_ids` on the compacted segmentation) append
     cap vertices after the n0 mesh vertices. Labels that close into no part meshes (a
@@ -123,6 +123,7 @@ def part_meshes(
         labels = PartTopology.face_parts(faces, session.part_ids)
         face_parts = labels.cpu().numpy()
         faces_np, rest_np = faces.cpu().numpy(), rest_vertices.detach().cpu().numpy()
+
         open_meshes = []
         for part in range(len(session.part_names)):
             part_faces = faces_np[face_parts == part]
@@ -247,6 +248,7 @@ class StudioLayers:
             joint_inverse = se3.inverse(rest_poses[joint])
             part_vertices = torch.from_numpy(vertices).to(rest_poses)
             local = se3.act(joint_inverse, part_vertices).numpy()
+
             spec = MeshSpec(
                 local.astype(np.float32),
                 faces.astype(np.uint32),
@@ -282,7 +284,7 @@ class StudioLayers:
         return world.numpy().astype(np.float32)[None]
 
     def _floor(self) -> float:
-        """Return the lowest point of the body at `q_neutral`, where the ground goes.
+        """Return the body's lowest point at `q_neutral`, where the ground goes.
 
         The families stand there.
         """
