@@ -1,7 +1,8 @@
-"""Mass properties of a segmented mesh: closed part topology, part densities and part inertias.
+"""Mass properties of a segmented mesh.
 
-``mass`` reads no file and knows no family: the family loaders hand it their segmentation and density tables through
-``Parts``.
+The package closes the parts, looks up their densities and integrates their
+inertias. It reads no file and knows no family: the family loaders hand it their
+segmentation and density tables through `Parts`.
 """
 
 from .parts import part_densities, part_inertias, segment_vertices
