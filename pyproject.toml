@@ -37,7 +37,7 @@ url = "https://download.pytorch.org/whl/cu129"
 explicit = true
 
 [tool.uv.sources]
-better-robot = { git = "https://github.com/rihat99/BetterRobot", rev = "81e5bf3907e127547f60cd4d7ff5b5b1f3a79d98" }
+better-robot = { git = "https://github.com/rihat99/BetterRobot", rev = "56fa5bd8769d8eb94afc7f1f40da995fcb97ddbe" }
 torch = { index = "pytorch-cu129" }
 
 [tool.hatch.build.targets.wheel]

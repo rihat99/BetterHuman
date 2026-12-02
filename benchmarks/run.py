@@ -5,6 +5,7 @@ Usage (from the repository root)::
     uv run python benchmarks/run.py --counters-only     # the counter rows, checked against the thresholds
     uv run python benchmarks/run.py                     # the counter rows with wall time
     NUMPY_MADVISE_HUGEPAGE=0 uv run python benchmarks/run.py --licensed   # also the sweep and the load rows
+    uv run python benchmarks/run.py --device cuda --memory-only   # the memory rows, checked against their thresholds
 
 Counter rows (principle 5.8) run on the tracked random-weight archives (``tests/support/random_weights``), so the gate
 needs no licensed weights. Those archives have the families' vertex and joint counts but a random kinematic tree and
@@ -17,8 +18,9 @@ face strip: graph breaks, recompiles and host syncs equal the licensed archives'
 of the archive loaded with ``num_pca_comps=6``, at the pose ``from_classic`` gives for zero hand coefficients: the hand
 PCA's pseudo-inverse and span check), ``bake_forward/smpl/B{1,64}``
 (``body.bake(betas=betas).forward(q).vertices``, one identity per pose, ``density=None``) and
-``bake_forward_dempster/smpl/B{1,64}`` (the same with the default ``density="Dempster"``: 24 part inertias per bake), in
-the neutral pose with seeded identity coefficients. Each has four counters, deterministic for one torch version and
+``bake_forward_dempster/smpl/B{1,64}`` (the same with the default ``density="Dempster"``: 24 part inertias per bake) and
+``bake_forward_massless/smpl/B{1,64}`` (the Dempster body baked with ``mass=False``: no part inertias), in the neutral
+pose with seeded identity coefficients. Each has four counters, deterministic for one torch version and
 device: ``graph_breaks`` (``torch._dynamo.explain``), ``recompiles`` (frames compiled when ``torch.compile(fn,
 backend="eager")``, first called at the row's batch, is called at each batch of ``SWEEP``), ``ops`` (top-level
 ``aten::`` operators of one call) and ``host_syncs`` (calls of the operators that make the host wait for a CUDA queue),
@@ -27,6 +29,17 @@ compiler, which BetterRobot's contract C-PERF-5 keeps out of its library, so ``c
 exits 1 when a counter row exceeds its threshold in
 ``benchmarks/thresholds/torch-<version>.json``, has none, or no such file exists for the installed torch; a thresholds
 file is this runner's ``--counters-only`` output from a clean commit, changed only in a commit of its own.
+
+Memory rows, on CUDA only (``--memory-only``): ``memory/<bake row>/smpl/B{1,64,1024}`` for each of the three bake rows
+above, on the same archive and coefficients. ``forward_bytes`` is the peak CUDA memory the row's call allocates above
+what was allocated before it (``torch.cuda.max_memory_allocated`` after ``reset_peak_memory_stats``, after one warm-up
+call); ``backward_bytes`` is the same of ``bake_gradient``, the gradient with respect to ``betas`` of the sum of the
+posed vertices and the body inertias. At 1024 bodies ``better_human.mass.part_inertias`` integrates the faces in chunks
+on CUDA; in one piece the Dempster row's forward took 6.7 times the memory. The peaks count this process's allocations
+alone, so other processes on the GPU do not change them, and they repeat from run to run (``MEMORY_MARGIN`` says how
+closely). The run exits 1 when a peak exceeds its threshold in ``benchmarks/thresholds/torch-<version>-cuda.json`` by
+more than ``MEMORY_MARGIN``, a row has none, or the file is missing; that file is this runner's ``--device cuda
+--memory-only`` output from a clean commit, changed only in a commit of its own.
 
 ``--licensed`` adds the rows that read licensed weights through ``better_human.io`` (``$BETTERHUMAN_MODELS_DIR``). Sweep
 rows (principle 5.7) of SMPL, SMPL-X, MHR (LOD 1) and SOMA, ``<family>/<op>/B<batch>/<variant>`` (the earlier runner's
@@ -85,6 +98,19 @@ import better_human as bh
 REPO_ROOT = Path(__file__).resolve().parent.parent
 ARCHIVES = REPO_ROOT / "tests" / "support" / "random_weights"  # tracked random weights: no licence
 THRESHOLDS = REPO_ROOT / "benchmarks" / "thresholds" / f"torch-{torch.__version__.split('+')[0]}.json"
+CUDA_THRESHOLDS = THRESHOLDS.with_name(f"{THRESHOLDS.stem}-cuda.json")
+#: How far a memory row's peak may rise above its threshold. Three runs repeated every peak to the byte; a row run alone
+#: (``--rows``) moved by up to 0.45 %, as the caching allocator reused other blocks. One piece of ``part_inertias``
+#: raised the Dempster rows' peaks by 58 % (B64, with backward) to 566 % (B1024, forward).
+MEMORY_MARGIN = 0.05
+#: At 1024 SMPL bodies ``part_inertias`` splits the faces into chunks on CUDA.
+MEMORY_BATCHES = (1, 64, 1024)
+#: The bake rows: ``(prefix, density, mass)`` of ``body.bake(betas=betas, mass=mass).forward(q).vertices``.
+BAKES = (
+    ("bake_forward", None, True),
+    ("bake_forward_dempster", "Dempster", True),
+    ("bake_forward_massless", "Dempster", False),
+)
 DTYPE = torch.float32
 SWEEP = (1, 2, 3, 64)
 #: Two frames whose parents the frame check resolves from the part ids (the ``contact_frame_poses`` rows).
@@ -172,14 +198,16 @@ def counter_cases(device: torch.device) -> list[Case]:
         for batch in (1, 64)
     ]
     smpl = bh.families.smpl(ARCHIVES / "smpl_random.npz", device=device)
-    for prefix, density in (("bake_forward", None), ("bake_forward_dempster", "Dempster")):
+    for prefix, density, mass in BAKES:
         body = bh.HumanModel.from_spec(smpl, density=density)
         generator = torch.Generator().manual_seed(1)
         betas = (0.5 * torch.randn(64, smpl.identity_groups["betas"], generator=generator)).to(device)
         q_pool = body.model.q_neutral.expand(64, body.model.nq).clone()
 
-        def bake_forward(betas: torch.Tensor, q: torch.Tensor, body: bh.HumanModel = body) -> torch.Tensor:
-            return body.bake(betas=betas).forward(q).vertices
+        def bake_forward(
+            betas: torch.Tensor, q: torch.Tensor, body: bh.HumanModel = body, *, mass: bool = mass
+        ) -> torch.Tensor:
+            return body.bake(betas=betas, mass=mass).forward(q).vertices
 
         cases += [counter_case(f"{prefix}/smpl/B{batch}", bake_forward, (betas, q_pool), batch) for batch in (1, 64)]
     return cases
@@ -190,6 +218,77 @@ def counter_case(row: str, fn: Callable[..., Any], pools: tuple[torch.Tensor, ..
     args = tuple(pool[:batch] for pool in pools)
     sweep = tuple(tuple(pool[:size] for pool in pools) for size in SWEEP)
     return Case(row, batch, lambda: fn(*args), {}, fn, args, sweep)
+
+
+def memory_rows(device: torch.device, selected: set[str] | None) -> list[dict[str, Any]]:
+    """The memory rows (module docstring) among ``selected`` (every row when ``None``), measured on ``device``."""
+    smpl = bh.families.smpl(ARCHIVES / "smpl_random.npz", device=device)
+    generator = torch.Generator().manual_seed(1)
+    width = smpl.identity_groups["betas"]
+    pool = (0.5 * torch.randn(max(MEMORY_BATCHES), width, generator=generator)).to(device)
+    rows = []
+    for prefix, density, mass in BAKES:
+        body = bh.HumanModel.from_spec(smpl, density=density)
+        for batch in MEMORY_BATCHES:
+            row: dict[str, Any] = {"row": f"memory/{prefix}/smpl/B{batch}", "batch": batch}
+            if selected is not None and row["row"] not in selected:
+                continue
+            betas, q = pool[:batch], body.model.q_neutral.expand(batch, body.model.nq)
+            row["forward_bytes"] = peak_bytes(lambda: body.bake(betas=betas, mass=mass).forward(q).vertices)
+            row["backward_bytes"] = peak_bytes(partial(bake_gradient, body, betas, q, mass=mass))
+            print(
+                f"{row['row']:48} forward {row['forward_bytes'] / 2**20:10.1f} MiB, with backward "
+                f"{row['backward_bytes'] / 2**20:10.1f} MiB",
+                flush=True,
+            )
+            rows.append(row)
+    return rows
+
+
+def bake_gradient(body: bh.HumanModel, betas: torch.Tensor, q: torch.Tensor, *, mass: bool) -> torch.Tensor:
+    """The gradient, with respect to ``betas (B, n)``, of the sum of the vertices of ``body.bake(betas=betas,
+    mass=mass)`` posed at ``q (B, nq)`` and of its body inertias."""
+    leaf = betas.detach().requires_grad_(True)
+    identity = body.bake(betas=leaf, mass=mass)
+    (gradient,) = torch.autograd.grad(identity.forward(q).vertices.sum() + identity.model.body_inertias.sum(), leaf)
+    return gradient
+
+
+def peak_bytes(call: Callable[[], Any]) -> int:
+    """The peak CUDA memory one ``call()`` allocates above what was allocated before it, after one warm-up call."""
+    call()
+    torch.cuda.synchronize()
+    torch.cuda.reset_peak_memory_stats()
+    before = torch.cuda.memory_allocated()
+    call()
+    torch.cuda.synchronize()
+    return torch.cuda.max_memory_allocated() - before
+
+
+def check_memory(rows: list[dict[str, Any]], selected: set[str] | None) -> list[str]:
+    """Each problem of the memory ``rows`` against ``CUDA_THRESHOLDS`` (module docstring), one line naming its fix."""
+    if not CUDA_THRESHOLDS.exists():
+        return [
+            f"no memory thresholds for torch {torch.__version__}: on a clean commit run `uv run python "
+            f"benchmarks/run.py --device cuda --memory-only --out {CUDA_THRESHOLDS.relative_to(REPO_ROOT)}` and commit "
+            "that file alone"
+        ]
+    limits = {row["row"]: row for row in json.loads(CUDA_THRESHOLDS.read_text())["rows"]}
+    measured = {row["row"]: row for row in rows}
+    problems = [
+        f"{key}: has a threshold but was not measured"
+        for key in sorted(limits.keys() - measured.keys())
+        if selected is None or key in selected
+    ]
+    for key, row in sorted(measured.items()):
+        if key not in limits:
+            problems.append(f"{key}: no threshold; measure it on a clean commit and add it in a commit of its own")
+            continue
+        for field in ("forward_bytes", "backward_bytes"):
+            limit = limits[key][field]
+            if row[field] > limit * (1 + MEMORY_MARGIN):
+                problems.append(f"{key}: {field} {row[field]} > threshold {limit} + {MEMORY_MARGIN:.0%}")
+    return problems
 
 
 def family_spec(family: str, device: torch.device) -> bh.FamilySpec:
@@ -411,15 +510,18 @@ def parse_args() -> argparse.Namespace:
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--counters-only", action="store_true", help="counter rows only, no wall time; check thresholds")
     mode.add_argument("--timing-only", action="store_true", help="wall time only, no counters")
+    mode.add_argument("--memory-only", action="store_true", help="memory rows only, on CUDA; check their thresholds")
     parser.add_argument("--out", type=Path, default=None)
     args = parser.parse_args()
+    if args.memory_only and args.device != "cuda":
+        parser.error("--memory-only measures CUDA memory: add --device cuda")
     args.batches = [int(b) for b in args.batches.split(",")]
     args.rows = None if args.rows is None else set(args.rows.split(","))
     return args
 
 
 def main() -> None:
-    """Measure the rows, write the JSON, check the counters; exit 1 on a counter problem."""
+    """Measure the rows, write the JSON, check the counters or the memory peaks; exit 1 on a problem."""
     args = parse_args()
     if os.environ.get("BETTER_ROBOT_INTERNAL_CHECKS") == "1":
         sys.exit("BETTER_ROBOT_INTERNAL_CHECKS=1 adds host syncs and operators: unset it to benchmark")
@@ -432,16 +534,21 @@ def main() -> None:
     meta["better_robot_file"] = "BetterRobot/" + os.path.relpath(br.__file__, Path(br.__file__).parents[2])
     meta["env"] = {name: os.environ.get(name) for name in (*FIXED_MALLOC, "NUMPY_MADVISE_HUGEPAGE")}
     started = time.perf_counter()
-    print(bench.HEADER)
 
-    cases = [case for case in counter_cases(device) if args.rows is None or case.row in args.rows]
+    cases = (
+        []
+        if args.memory_only
+        else [case for case in counter_cases(device) if args.rows is None or case.row in args.rows]
+    )
+    print(f"{'row':48} peak CUDA memory above the allocation before the call" if args.memory_only else bench.HEADER)
     counter_rows = [measure(case, args, sync) for case in cases]
-    rows = list(counter_rows)
-    if args.licensed and not args.counters_only:
+    memory = memory_rows(device, args.rows) if args.memory_only else []
+    rows = counter_rows + memory
+    if args.licensed and not (args.counters_only or args.memory_only):
         cases = [case for case in sweep_cases(args, device) if args.rows is None or case.row in args.rows]
         rows += measure_sweep(cases, args, sync)
         rows += load_rows(args, device, sync)
-    if not args.counters_only:
+    if not (args.counters_only or args.memory_only):
         if not any(os.environ.get(name) for name in FIXED_MALLOC):
             fixed_malloc_numbers(rows, args)
 
@@ -453,8 +560,12 @@ def main() -> None:
     print(f"wrote {out} ({meta['total_s']} s)")
     if args.timing_only:
         return
-    problems = bench.check_thresholds(counter_rows, THRESHOLDS, selected=args.rows)
-    print(f"counters against {THRESHOLDS.relative_to(REPO_ROOT)}: {len(problems)} problems")
+    if args.memory_only:
+        problems = check_memory(memory, args.rows)
+        print(f"memory against {CUDA_THRESHOLDS.relative_to(REPO_ROOT)}: {len(problems)} problems")
+    else:
+        problems = bench.check_thresholds(counter_rows, THRESHOLDS, selected=args.rows)
+        print(f"counters against {THRESHOLDS.relative_to(REPO_ROOT)}: {len(problems)} problems")
     for problem in problems:
         print(f"  {problem}")
     sys.exit(1 if problems else 0)

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 
 import torch
 from better_robot.exceptions import ArgumentError, ShapeError, UnknownNameError
@@ -110,18 +110,21 @@ def part_inertias(
 
     # inertia_of_mesh's integrals in world axes, each part about the mean of its points; the part frames rotate the
     # P results after, not the N points before.
-    origins = _sum_into_parts(points.mT, point_parts, topology.num_parts).mT
-    origins = origins / point_counts[:, None].to(dtype=points.dtype)
+    sum_points, sum_faces = (
+        _sum_into_parts(ids, topology.num_parts, points.dtype) for ids in (point_parts, face_parts)
+    )
+    origins = sum_points(points.mT).mT / point_counts[:, None].to(dtype=points.dtype)
     centered = points - origins.index_select(-2, point_parts)
-    # On CPU the batch runs in chunks of 2**17 face rows, whatever the thread count, so a chunk's temporaries stay
-    # small enough for the allocator to keep them for the next chunk: in one piece they come fresh from the system on
-    # every call, and on one thread their page faults made the faces of 64 SMPL-X bodies take 3 times as long. On CUDA
-    # each chunk costs its own kernel launches, so the batch is one piece, and so it is under torch.compile, whose fused
-    # kernels keep no such temporaries and whose graph would grow with the chunks.
+    # The batch runs in chunks of a fixed number of face rows, whatever the batch and the thread count. On CPU, 2**17:
+    # small enough for the allocator to keep a chunk's temporaries for the next chunk; in one piece they come fresh
+    # from the system on every call, and on one thread their page faults made the faces of 64 SMPL-X bodies take 3
+    # times as long. On CUDA, 2**19: in one piece the forward of 1024 SMPL-X bodies peaked at 5.8 GB, and smaller
+    # chunks cost more kernel launches than they save. Under torch.compile the batch is one piece: its fused kernels
+    # keep no such temporaries, and its graph would grow with the chunks.
     flat = centered.reshape(-1, *centered.shape[-2:])
-    chunked = flat.device.type == "cpu" and not torch.compiler.is_compiling()
-    chunks = flat.split(max(1, 2**17 // faces.shape[0])) if chunked else (flat,)
-    moments = torch.cat([_face_moments(chunk, faces, face_parts, topology.num_parts) for chunk in chunks])
+    rows = 2**17 if flat.device.type == "cpu" else 2**19
+    chunks = (flat,) if torch.compiler.is_compiling() else flat.split(max(1, rows // faces.shape[0]))
+    moments = torch.cat([sum_faces(_face_moments(chunk, faces)).transpose(-3, -1) for chunk in chunks])
     moments = moments.reshape(*batch, topology.num_parts, 13)
     signed_volume, signed_first, signed_second = (
         moments[..., 0] / 6.0,
@@ -148,13 +151,11 @@ def part_inertias(
     )
 
 
-def _face_moments(
-    centered: torch.Tensor, faces: torch.Tensor, face_parts: torch.Tensor, num_parts: int
-) -> torch.Tensor:
-    """``(B, P, 13)``: per part, the sum over its faces of ``v6 * [1, s, (s s^T + a a^T + b b^T + c c^T).flatten()]``.
+def _face_moments(centered: torch.Tensor, faces: torch.Tensor) -> torch.Tensor:
+    """``(B, 13, 1, F)``: per face, ``v6 * [1, s, (s s^T + a a^T + b b^T + c c^T).flatten()]``.
 
-    ``a, b, c`` are the corners of a face of ``faces (F, 3)`` in ``centered (B, N, 3)``, ``s = a + b + c``, ``v6`` is six
-    times the signed volume of the tetrahedron ``(0, a, b, c)`` and ``face_parts (F,)`` gives each face's part.
+    ``a, b, c`` are the corners of a face of ``faces (F, 3)`` in ``centered (B, N, 3)``, ``s = a + b + c`` and ``v6`` is
+    six times the signed volume of the tetrahedron ``(0, a, b, c)``.
     """
     # Coordinates before faces, so every elementwise operation runs along the F contiguous faces; a batched 3x4 matmul
     # for the second moments took 3.6 times as long on CUDA (64 MHR bodies) and 1.2 times as long on one CPU thread (64
@@ -164,30 +165,37 @@ def _face_moments(
     # Not index_select either, which took 18 times as long along the last axis (one CPU thread, one SMPL body).
     corner_ids = faces.mT.flatten().expand(centered.shape[0], 3, -1)
     corners = centered.mT.gather(-1, corner_ids).unflatten(-1, (3, faces.shape[0]))  # (B, 3, 3, F)
-    a, b, c = corners.unbind(dim=-2)
-    volume6 = (a * torch.cross(b, c, dim=-2)).sum(dim=-2, keepdim=True)
-    face_sum = corners.sum(dim=-2)
+    a, b, c = corners.split(1, dim=-2)
+    volume6 = (a * torch.cross(b, c, dim=-3)).sum(dim=-3, keepdim=True)  # (B, 1, 1, F)
+    first = volume6 * corners.sum(dim=-2, keepdim=True)  # (B, 3, 1, F)
     # s s^T + a a^T + b b^T + c c^T is the sum over the corners k of k (k + s)^T: a (3, 3, 3) product, not the (3, 3, 4)
     # one of the four terms. On CPU it took 17 % less memory for 1024 SMPL-X bodies in one piece (as on CUDA) and 22 %
     # less time for the gradient of 64 on one thread. Its six entries alone took fewer bytes but more operations, which
-    # made 1024 bodies on 192 threads slower than the per-part integration.
-    shifted = corners + face_sum.unsqueeze(-2)
-    second = (corners.unsqueeze(-3) * shifted.unsqueeze(-4)).sum(dim=-2).flatten(-3, -2)
-    weighted = torch.cat((volume6, volume6 * face_sum, volume6 * second), dim=-2)  # (B, 13, F)
-    return _sum_into_parts(weighted, face_parts, num_parts).mT
+    # made 1024 bodies on 192 threads slower than the per-part integration. v6 enters the factor k + s, so the backward
+    # keeps that factor and not also the product: 25 floats per face, not 34 (1024 SMPL-X bodies on CUDA: a peak of
+    # 3.6 GB for the gradient, not 4.4). The reductions keep their axes, so v6 multiplies the corners without a view.
+    # The add is in place: a third (3, 3) temporary per face made the allocator return pages, and 64 SMPL-X bodies on
+    # one thread took twice as long. Taking v6 s as the sum of the v6 k would keep 3 floats less, but its float64
+    # result left the oracle of tests/mass/test_inertia.py by more than its tolerance.
+    shifted = (volume6 * corners).add_(first)
+    second = (corners.unsqueeze(-3) * shifted.unsqueeze(-4)).sum(dim=-2, keepdim=True).flatten(-4, -3)  # (B, 9, 1, F)
+    return torch.cat((volume6, first, second), dim=-3)
 
 
-def _sum_into_parts(values: torch.Tensor, parts: torch.Tensor, num_parts: int) -> torch.Tensor:
-    """``(..., K, P)``: the ``M`` columns of ``values (..., K, M)`` summed into their parts ``parts (M,)``.
+def _sum_into_parts(parts: torch.Tensor, num_parts: int, dtype: torch.dtype) -> Callable[[torch.Tensor], torch.Tensor]:
+    """The function that sums the columns of ``values (..., K, M)`` into their parts ``parts (M,)``: ``(..., K, P)``.
 
     A scatter_add on CPU, where it costs a pass over ``values`` (index_add adds one index at a time on one thread); a
-    product with a one-hot ``(M, P)`` table on CUDA, where the atomic adds of a scatter_add into few parts took 7 of the
-    14 ms of kernel time of a bake of 64 MHR bodies, and the table costs little. Both add in a fixed order.
+    product with a one-hot ``(M, P)`` table in ``dtype`` on CUDA, where the atomic adds of a scatter_add into few parts
+    took 7 of the 14 ms of kernel time of a bake of 64 MHR bodies, and the table costs little. The table is built once
+    for every chunk it sums: the backward of each product keeps its table. Both add in a fixed order.
     """
-    if values.device.type == "cpu":
-        sums = values.new_zeros((*values.shape[:-1], num_parts))
-        return sums.scatter_add(-1, parts.expand(values.shape), values)
-    return values @ torch.nn.functional.one_hot(parts, num_parts).to(dtype=values.dtype)
+    if parts.device.type == "cpu":
+        return lambda values: values.new_zeros((*values.shape[:-1], num_parts)).scatter_add(
+            -1, parts.expand(values.shape), values
+        )
+    table = torch.nn.functional.one_hot(parts, num_parts).to(dtype=dtype)
+    return lambda values: values @ table
 
 
 def _to_part_frame(part_poses: torch.Tensor, points: torch.Tensor) -> torch.Tensor:

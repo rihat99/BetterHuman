@@ -11,16 +11,17 @@ from better_robot.optim import TermFn
 from better_human.core import HumanModel, HumanState, Identity
 
 
-def baked_identity(human: HumanModel, *groups: str) -> TermFn:
-    """Cached value: ``human.bake(**groups)`` from variables named after the identity groups (default: all).
+def baked_identity(human: HumanModel, *groups: str, mass: bool = True) -> TermFn:
+    """Cached value: ``human.bake(mass=mass, **groups)`` from variables named after the identity groups (default: all).
 
+    ``mass=False`` leaves out the part inertias, which a fit without dynamics never reads (``HumanModel.bake``).
     Raises :class:`~better_robot.exceptions.UnknownNameError` for a group the family does not have.
     """
     for name in groups:
         if name not in human.spec.identity_bases:
             raise UnknownNameError("identity group", name, valid=list(human.spec.identity_bases))
     names = groups or tuple(human.spec.identity_groups)
-    return TermFn(fn=lambda *values: human.bake(**dict(zip(names, values, strict=True))), reads=names)
+    return TermFn(fn=lambda *values: human.bake(mass=mass, **dict(zip(names, values, strict=True))), reads=names)
 
 
 def human_state(

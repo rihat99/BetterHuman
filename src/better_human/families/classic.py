@@ -189,10 +189,10 @@ class SMPLFamilyFormat(ClassicFormat):
         return shapes
 
     def from_fields(
-        self, human: HumanModel, fields: Mapping[str, torch.Tensor]
+        self, human: HumanModel, fields: Mapping[str, torch.Tensor], *, mass: bool
     ) -> tuple[Identity, torch.Tensor, dict[str, torch.Tensor]]:
         spec = human.spec
-        identity = human.bake(**{name: fields[name] for name in spec.identity_bases})
+        identity = human.bake(mass=mass, **{name: fields[name] for name in spec.identity_bases})
         batch = torch.broadcast_shapes(*(value.shape[:-1] for value in fields.values()))
         streams = {name: fields[name].expand(*batch, width) for name, width in spec.stream_groups.items()}
         axes = []
@@ -273,14 +273,14 @@ class MHRFormat(ClassicFormat):
         }
 
     def from_fields(
-        self, human: HumanModel, fields: Mapping[str, torch.Tensor]
+        self, human: HumanModel, fields: Mapping[str, torch.Tensor], *, mass: bool
     ) -> tuple[Identity, torch.Tensor, dict[str, torch.Tensor]]:
         rig = human.spec.rig
         batch = torch.broadcast_shapes(*(value.shape[:-1] for value in fields.values()))
         coefficients = fields["identity_coeffs"].expand(*batch, fields["identity_coeffs"].shape[-1])
         model_parameters = fields["model_parameters"].expand(*batch, _MHR_PARAMETER_COUNT)
         identity = human.bake(
-            identity=coefficients, proportions=model_parameters.index_select(-1, rig.proportion_columns)
+            mass=mass, identity=coefficients, proportions=model_parameters.index_select(-1, rig.proportion_columns)
         )
         streams = {name: fields[name].expand(*batch, width) for name, width in human.spec.stream_groups.items()}
         root = model_parameters[..., :ROOT_COUNT] @ rig.root_transform.mT
@@ -331,7 +331,7 @@ class SOMAFormat(ClassicFormat):
         }
 
     def from_fields(
-        self, human: HumanModel, fields: Mapping[str, torch.Tensor]
+        self, human: HumanModel, fields: Mapping[str, torch.Tensor], *, mass: bool
     ) -> tuple[Identity, torch.Tensor, dict[str, torch.Tensor]]:
         poses, transl = fields["poses"], fields["transl"]
         orient = human.spec.rig.t_pose_rotations[2:]
@@ -340,7 +340,7 @@ class SOMAFormat(ClassicFormat):
         q = torch.cat(
             (transl.expand(*batch, 3), rotations.expand(*batch, _SOMA_POSE_JOINT_COUNT, 4).flatten(-2)), dim=-1
         )
-        return human.bake(shape=fields["identity_coeffs"]), q, {}
+        return human.bake(mass=mass, shape=fields["identity_coeffs"]), q, {}
 
     def to_fields(
         self, identity: Identity, q: torch.Tensor, *, streams: Mapping[str, torch.Tensor]

@@ -32,8 +32,9 @@ uv run python -c "import better_robot; print(better_robot.__file__, better_robot
 uv run pytest tests -q -m "not cuda and not licensed"
 ```
 
-When the new revision lowers a counter of the benchmark rows, re-measure the thresholds in a commit of their own
-(`benchmarks/run.py --counters-only`; its docstring says how).
+When the new revision lowers a counter of the benchmark rows, or a peak of its CUDA memory rows, re-measure the
+thresholds in a commit of their own (`benchmarks/run.py --counters-only`, and `--device cuda --memory-only`; its
+docstring says how).
 
 ## Review the public-API diff
 

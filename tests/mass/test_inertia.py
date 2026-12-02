@@ -17,7 +17,7 @@ from better_human.io import weight_path
 from better_human.io.mass_data import shipped_density_tables, shipped_segmentation
 from better_human.mass import PartTopology, part_inertias, segment_vertices
 from tests.support.marks import FLOAT32_GRADCHECK
-from tests.support.random_archives import random_weight_spec
+from tests.support.random_archives import SMPLX_FRAMES, random_weight_spec
 
 CONSERVATION_RTOL = 2e-2
 AUTHORED_VOLUME_RTOL = 1e-4
@@ -177,6 +177,34 @@ def test_a_part_without_faces_raises_a_shape_error() -> None:
                 topology=replace(topology, faces=faces),
                 density=torch.tensor(1000.0, dtype=torch.float64),
             )
+
+
+def test_a_bake_without_mass_is_the_bake_of_a_body_without_density_and_with_mass_adds_it() -> None:
+    """One body bakes with and without the part inertias. ``bake(mass=False)`` equals, tensor for tensor, the bake of
+    the same spec loaded with ``density=None``, which never integrates them; its ``with_mass()`` equals the default
+    bake, bit for bit. Random SMPL-X with contact frames, two shapes, float64."""
+    spec = random_weight_spec("smplx", num_betas=10, dtype=torch.float64)
+    body, without_density = (
+        bh.HumanModel.from_spec(spec, density=density, contact_frames=SMPLX_FRAMES) for density in ("Dempster", None)
+    )
+    betas = torch.randn(2, 10, generator=torch.Generator().manual_seed(0), dtype=torch.float64)
+    massless, default = body.bake(betas=betas, mass=False), body.bake(betas=betas)
+    for identity, expected in ((massless, without_density.bake(betas=betas)), (massless.with_mass(), default)):
+        assert identity.mass is expected.mass
+        for name in ("rest_vertices", "rest_joint_translations", "inverse_bind_affines", "root_offset"):
+            assert torch.equal(getattr(identity, name), getattr(expected, name)), name
+        for name in ("joint_placements", "frame_placements", "body_inertias"):
+            assert torch.equal(getattr(identity.model, name), getattr(expected.model, name)), name
+    assert not massless.mass and default.mass and default.with_mass() is default
+    assert not torch.equal(massless.model.body_inertias, default.model.body_inertias)
+
+
+def test_with_mass_of_a_body_without_density_and_a_mass_that_is_not_a_bool_raise() -> None:
+    body = bh.HumanModel.from_spec(random_weight_spec("smpl"), density=None)
+    with pytest.raises(ArgumentError, match=r"with_mass needs a density.*density=None.*Load it with a density"):
+        body.bake(mass=True).with_mass()
+    with pytest.raises(ArgumentError, match=r"mass must be bool \(True or False\), got 1"):
+        body.bake(mass=1)
 
 
 @pytest.mark.licensed
