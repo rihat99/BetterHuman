@@ -1,14 +1,14 @@
-"""Contact frames — named mesh points baked onto the body as robot frames.
+"""Contact frames: named mesh points baked onto the body as robot frames.
 
-A *contact frame* is one mesh vertex turned into a BetterRobot frame that is
-rigidly attached to a parent joint. Its placement is baked from the rest pose:
-the origin sits on the vertex and the local z axis is the outward mesh normal
-there. Posing the body then reports both a contact point and the surface
-direction straight from forward kinematics, with no mesh work per frame.
+A contact frame is one mesh vertex turned into a BetterRobot frame that is rigidly
+attached to a parent joint. Its placement is baked from the rest pose. The origin sits
+on the vertex, and the local z axis is the outward mesh normal there. Posing the body
+then reports both a contact point and the surface direction straight from forward
+kinematics, with no mesh work per frame.
 
-The input is a mapping ``name -> (vertex_id, joint_name | None)``, as
-``better_human.io.read_frame_set`` returns it from a frame-set file. A ``None``
-joint means "use the vertex's dominant skinning joint".
+The input is a mapping `name -> (vertex_id, joint_name or None)`, as
+`better_human.io.read_frame_set` returns it from a frame-set file. A None joint means
+"use the vertex's dominant skinning joint".
 """
 
 from __future__ import annotations
@@ -29,15 +29,18 @@ if TYPE_CHECKING:
 @final
 @dataclass(frozen=True)
 class ContactFrames:
-    """Contact-frame spec resolved against one body."""
+    """Contact frames resolved against one body.
 
-    #: Frame names, in the order they were authored.
+    Attributes:
+        names: The frame names, in the order they were authored.
+        vertex_ids: The mesh vertex that carries each frame.
+        parent_joints: The parent joint of each frame, as a native joint index.
+        frame_ids: The BetterRobot frame id of each frame.
+    """
+
     names: tuple[str, ...]
-    #: Mesh vertex carrying each frame.
     vertex_ids: tuple[int, ...]
-    #: Parent joint of each frame, as a native reduced-joint index.
     parent_joints: tuple[int, ...]
-    #: BetterRobot frame id of each frame.
     frame_ids: tuple[int, ...]
 
     def __repr__(self) -> str:
@@ -49,22 +52,26 @@ def _resolve_parents(
     joint_names: Sequence[str],
     parts: Parts,
 ) -> list[int]:
-    """Resolve the parent joint index of every frame entry.
+    """Return the native parent joint of every frame entry, in entry order.
 
-    An explicit joint name wins. ``None`` falls back to the joint of the vertex's
-    part (``parts.joints[parts.ids[vertex]]``; the SMPL family's: the dominant
-    skinning joint), which does not depend on shape.
+    An explicit joint name wins. A None joint falls back to the joint of the vertex's
+    part, `parts.joints[parts.ids[vertex]]`, which does not depend on shape. For the
+    SMPL family that is the dominant skinning joint.
 
-    :param entries: name -> ``(vertex_id, joint_name | None)``, e.g. from
-        ``better_human.io.read_frame_set``; a vertex id is any integer type.
-    :param joint_names: the spec's native joint names.
-    :param parts: the spec's segmentation: the part of every vertex and the joint of every part.
-    :returns: one native joint index per entry, in entry order.
-    :raises ~better_robot.exceptions.ArgumentError: for a vertex id outside ``[0, V)``.
-    :raises ~better_robot.exceptions.UnknownNameError: for a joint name the family does not have.
+    Args:
+        entries: Frames as `name -> (vertex_id, joint_name or None)`, for example
+            from `better_human.io.read_frame_set`. A vertex id is any integer type.
+        joint_names: The spec's native joint names.
+        parts: The spec's segmentation: the part of every vertex and the joint of
+            every part.
+
+    Raises:
+        ArgumentError: A vertex id outside [0, V).
+        UnknownNameError: A joint name the family does not have.
     """
     index_by_name = {name: index for index, name in enumerate(joint_names)}
     num_vertices = len(parts.ids)
+
     parents = []
     for name, (vertex, joint) in entries.items():
         if (
@@ -73,11 +80,14 @@ def _resolve_parents(
             or not 0 <= vertex < num_vertices
         ):
             raise ArgumentError(
-                f"{name!r}: vertex id {vertex!r} is not an int in [0, {num_vertices})"
+                f"{name!r}: vertex id {vertex!r} is not an int in [0, {num_vertices})",
             )
+
         if joint is None:
-            parents.append(parts.joints[int(parts.ids[int(vertex)])])
+            part = int(parts.ids[int(vertex)])
+            parents.append(parts.joints[part])
             continue
+
         if joint not in index_by_name:
             raise UnknownNameError("parent joint", joint, valid=joint_names)
         parents.append(index_by_name[joint])
@@ -85,31 +95,44 @@ def _resolve_parents(
 
 
 def vertex_normals(vertices: torch.Tensor, faces: torch.Tensor) -> torch.Tensor:
-    """Unit outward normals ``(..., V, 3)`` of the mesh ``vertices (..., V, 3)`` with counter-clockwise ``faces (F, 3)``.
+    """Compute the unit outward normal of every vertex of a mesh.
 
-    Each is the area-weighted mean of the normals of the faces around its vertex; a vertex no face uses gets zero.
-    The normals of a posed body are ``vertex_normals(state.vertices, state.identity.human.spec.faces)``.
+    Each normal is the area-weighted mean of the normals of the faces around its
+    vertex. A vertex that no face uses gets zero. The normals of a posed body are
+    `vertex_normals(state.vertices, state.identity.human.spec.faces)`.
+
+    Args:
+        vertices: (..., V, 3) mesh vertices.
+        faces: (F, 3) counter-clockwise triangles.
+
+    Returns:
+        (..., V, 3) unit normals.
     """
     corner_a = vertices[..., faces[:, 0], :]
     corner_b = vertices[..., faces[:, 1], :]
     corner_c = vertices[..., faces[:, 2], :]
-    # A face's cross product has twice its area as length, so the sum weighs each face by its area.
+
+    # A face's cross product has twice its area as length, so the sum weighs each
+    # face by its area.
     face_normals = torch.linalg.cross(corner_b - corner_a, corner_c - corner_a, dim=-1)
-    # Canonical strides, not zeros_like's: torch 2.13's deterministic CUDA index_add_ writes out of bounds into a
-    # tensor with a non-dense size-1 stride (pytorch/pytorch#203889). Can go once the torch floor contains that fix.
+
+    # Canonical strides, not zeros_like's: torch 2.13's deterministic CUDA index_add_
+    # writes out of bounds into a tensor with a non-dense size-1 stride
+    # (pytorch/pytorch#203889). Can go once the torch floor contains that fix.
     normals = vertices.new_zeros(vertices.shape)
     normals.index_add_(-2, faces.reshape(-1), face_normals.repeat_interleave(3, dim=-2))
     return normals / normals.norm(dim=-1, keepdim=True).clamp_min(1e-8)
 
 
 def _basis_from_z(z: torch.Tensor) -> torch.Tensor:
-    """Deterministic orthonormal basis ``(..., 3, 3)`` whose third column is ``z``.
+    """Return a deterministic (..., 3, 3) orthonormal basis with z axis `z`.
 
-    Gram-Schmidt is seeded with the world axis least aligned with ``z``, so the
-    seed is never parallel to ``z`` and the basis is a pure function of ``z``.
+    Gram-Schmidt starts from the world axis least aligned with `z`. That axis is never
+    parallel to `z`, and the basis is a pure function of `z`.
     """
     axes = torch.eye(3, dtype=z.dtype, device=z.device)
     seed = axes[z.abs().argmin(dim=-1)]
+
     x = seed - (seed * z).sum(dim=-1, keepdim=True) * z
     x = x / x.norm(dim=-1, keepdim=True).clamp_min(1e-8)
     y = torch.linalg.cross(z, x, dim=-1)
@@ -123,29 +146,29 @@ def _frame_local_placements(
     vertex_ids: Sequence[int],
     parent_joints: Sequence[int],
 ) -> torch.Tensor:
-    """Bake each contact frame's placement in its parent joint's coordinates.
+    """Bake the placement of each contact frame in its parent joint's frame.
 
-    Rest-pose joint rotations are identity, so a parent-local direction is just
-    the world direction and the translation is a plain difference.
+    Args:
+        rest_vertices: (..., V, 3) rest-pose vertices.
+        rest_joint_translations: (..., J, 3) rest-pose joints, in the same frame.
+        faces: (F, 3) triangles.
+        vertex_ids: The mesh vertex of each frame, N of them.
+        parent_joints: The parent joint of each frame, N of them.
 
-    :param rest_vertices: ``(..., V, 3)`` rest-pose vertices.
-    :param rest_joint_translations: ``(..., J, 3)`` rest-pose joints, in the same frame.
-    :param faces: ``(F, 3)`` triangle indices.
-    :param vertex_ids: length-``N`` mesh vertex of each frame.
-    :param parent_joints: length-``N`` parent joint of each frame.
-    :returns: ``(..., N, 7)`` SE3 placements, ``[translation, quaternion xyzw]``.
+    Returns:
+        (..., N, 7) SE3 placements `[translation, quaternion xyzw]`.
     """
-    vertices = torch.as_tensor(
-        vertex_ids, dtype=torch.long, device=rest_vertices.device
-    )
-    parents = torch.as_tensor(
-        parent_joints, dtype=torch.long, device=rest_vertices.device
-    )
-    translation = (
-        rest_vertices[..., vertices, :] - rest_joint_translations[..., parents, :]
-    )
-    normals = vertex_normals(rest_vertices, faces)[..., vertices, :]
-    return torch.cat((translation, so3.from_matrix(_basis_from_z(normals))), dim=-1)
+    device = rest_vertices.device
+    vertex_index = torch.as_tensor(vertex_ids, dtype=torch.long, device=device)
+    parent_index = torch.as_tensor(parent_joints, dtype=torch.long, device=device)
+
+    # The rest-pose joint rotations are identity, so a parent-local direction is the
+    # world direction, and the translation is a plain difference.
+    origins = rest_vertices[..., vertex_index, :]
+    translations = origins - rest_joint_translations[..., parent_index, :]
+    normals = vertex_normals(rest_vertices, faces)[..., vertex_index, :]
+    rotations = so3.from_matrix(_basis_from_z(normals))
+    return torch.cat((translations, rotations), dim=-1)
 
 
 __all__ = ["ContactFrames", "vertex_normals"]

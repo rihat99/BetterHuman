@@ -1,6 +1,7 @@
-"""Public BetterHuman API: families as data, identities baked once, poses streamed.
+"""BetterHuman's public API.
 
-``__version__`` is the installed distribution's version.
+Families are data, identities are baked once, and poses are streamed.
+`__version__` is the installed distribution's version.
 """
 
 from __future__ import annotations
@@ -40,17 +41,29 @@ def load(
     contact_frames: Mapping[str, tuple[int, str | None]] | None = None,
     stream_joints: bool = True,
 ) -> HumanModel:
-    """``HumanModel`` of ``family`` with the family's default options, built in ``dtype`` on ``device``.
+    """Load the `HumanModel` of a family with the family's default options.
 
-    ``path`` is the weight file (default: found under ``$BETTERHUMAN_MODELS_DIR``). ``density``, ``contact_frames``
-    and ``stream_joints`` are :meth:`HumanModel.from_spec`'s. Family options (gender, ``num_betas``, ...) go
-    through ``HumanModel.from_spec(families.smplx(path, gender=...), ...)``. Raises
-    :class:`~better_robot.exceptions.UnknownNameError` for an unknown family and
-    :class:`~better_robot.exceptions.DtypeMismatchError` (from the family loader) for a ``dtype`` other than
-    ``torch.float32`` or ``torch.float64``, the floating dtypes BetterRobot computes in.
+    Family options (gender, `num_betas`, ...) go through
+    `HumanModel.from_spec(families.smplx(path, gender=...), ...)`.
+
+    Args:
+        family: The body family.
+        path: The weight file; by default it is found under `$BETTERHUMAN_MODELS_DIR`.
+        dtype: The dtype the model is built in.
+        device: The device the model is built on.
+        density: As in `HumanModel.from_spec`.
+        contact_frames: As in `HumanModel.from_spec`.
+        stream_joints: As in `HumanModel.from_spec`.
+
+    Raises:
+        UnknownNameError: An unknown family.
+        DtypeMismatchError: From the family loader, a `dtype` other than
+            `torch.float32` or `torch.float64`, the floating dtypes BetterRobot
+            computes in.
     """
     if family not in _LOADERS:
         raise UnknownNameError("family", family, valid=list(_LOADERS))
+
     spec = _LOADERS[family](path, dtype=dtype, device=device)
     return HumanModel.from_spec(
         spec,

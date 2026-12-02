@@ -1,9 +1,12 @@
-"""Human cost terms for ``better_robot.optim``: plain functions over a cached :class:`~better_human.HumanState`.
+"""Human cost terms for `better_robot.optim`.
 
-Register the state once per problem (``problem.cached(human_state(identity), name="state")``); every term below reads
-it, so one forward pass serves all terms. Pose variables are ``q (B, nq)`` or trajectories ``q (B, T, nq)``;
-residuals keep the leading batch axes and flatten their event axes. Identity groups may be variables too
-(``problem.cached(baked_identity(human), name="identity")``) for shape fitting.
+The terms are plain functions over a cached `better_human.HumanState`. Register the
+state once per problem (`problem.cached(human_state(identity), name="state")`).
+Every term below reads it, so one forward pass serves all terms.
+
+Pose variables are `q (B, nq)` or trajectories `q (B, T, nq)`. Residuals keep the
+leading batch axes and flatten their event axes. Identity groups may be variables
+too, for shape fitting (`problem.cached(baked_identity(human), name="identity")`).
 """
 
 from .fitting import (
