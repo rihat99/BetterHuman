@@ -1,8 +1,9 @@
-"""HumanStudio: an optional browser application for posing, shaping, segmenting and frame-editing a body.
+"""HumanStudio, an optional browser app to pose and edit a body.
 
-``HumanStudio`` is the public name; every submodule is the app's own. The app needs the ``studio`` extra (viser
-through BetterRobot's viewer), so it loads lazily: importing this package never imports viser.
-Run it with ``python -m better_human.studio --data-root DIR``.
+The app poses, shapes and segments a body and edits its frames. `HumanStudio` is the
+public name, and every submodule is the app's own. The app needs the `studio` extra
+(viser through BetterRobot's viewer), so it loads lazily: importing this package never
+imports viser. Run it with `python -m better_human.studio --data-root DIR`.
 """
 
 from __future__ import annotations
