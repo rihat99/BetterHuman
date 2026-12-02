@@ -6,7 +6,11 @@ from better_robot.exceptions import ArgumentError
 
 
 def check_flags(**flags: object) -> None:
-    """Raise :class:`~better_robot.exceptions.ArgumentError` naming the first of ``flags`` that is not a bool."""
+    """Check that every flag is a bool.
+
+    Raises:
+        ArgumentError: A flag that is not a bool. The message names the first one.
+    """
     for name, value in flags.items():
         if not isinstance(value, bool):
             raise ArgumentError(f"{name} must be bool (True or False), got {value!r}")
