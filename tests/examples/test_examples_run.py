@@ -1,9 +1,12 @@
-"""Every example runs headless with ``--check``: it builds its scene on BetterRobot's stand-in server
-(``better_robot.testing.FakeServer``), moves something once, checks that the drawn arrays moved as asked (03: the
-wrist reaches the target within 1e-4 m), prints one line and exits 0; a check that fails exits 1.
+"""Every example runs headless with `--check`.
 
-Examples 01-03 read the random-weight archives through ``--model-path``, so they need no licensed
-weights; example 04 (MHR) reads them from ``$BETTERHUMAN_MODELS_DIR``.
+Each example builds its scene on BetterRobot's stand-in server
+(`better_robot.testing.FakeServer`), moves something once, and checks that the drawn
+arrays moved as asked (03: the wrist reaches the target within 1e-4 m). It then prints
+one line and exits 0, and a check that fails exits 1.
+
+Examples 01-03 read the random-weight archives through `--model-path`, so they need no
+licensed weights. Example 04 (MHR) reads them from `$BETTERHUMAN_MODELS_DIR`.
 """
 
 from __future__ import annotations
@@ -49,6 +52,7 @@ def test_example_check_runs_headless(
     command = [sys.executable, str(ROOT / "examples" / example), "--check"]
     if weights is not None:
         command += ["--model-path", str(weights)]
+
     environment = {**os.environ, "OMP_NUM_THREADS": "2", "CUDA_VISIBLE_DEVICES": ""}
     completed = subprocess.run(
         command,
@@ -58,5 +62,6 @@ def test_example_check_runs_headless(
         timeout=EXAMPLE_TIMEOUT_S,
         check=False,
     )
+
     assert completed.returncode == 0, completed.stderr[-4000:]
     assert printed in completed.stdout, completed.stdout
