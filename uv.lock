@@ -75,8 +75,8 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "better-robot", git = "https://github.com/rihat99/BetterRobot?rev=56fa5bd8769d8eb94afc7f1f40da995fcb97ddbe" },
-    { name = "better-robot", extras = ["viewer"], marker = "extra == 'studio'", git = "https://github.com/rihat99/BetterRobot?rev=56fa5bd8769d8eb94afc7f1f40da995fcb97ddbe" },
+    { name = "better-robot", git = "https://github.com/rihat99/BetterRobot?rev=46c3d97945406dfaa298d8c2e8d1ae7f3fecee38" },
+    { name = "better-robot", extras = ["viewer"], marker = "extra == 'studio'", git = "https://github.com/rihat99/BetterRobot?rev=46c3d97945406dfaa298d8c2e8d1ae7f3fecee38" },
     { name = "numpy", specifier = ">=2.0" },
     { name = "torch", specifier = ">=2.4", index = "https://download.pytorch.org/whl/cu129" },
 ]
@@ -84,7 +84,7 @@ provides-extras = ["studio"]
 
 [package.metadata.requires-dev]
 dev = [
-    { name = "better-robot", extras = ["viewer"], git = "https://github.com/rihat99/BetterRobot?rev=56fa5bd8769d8eb94afc7f1f40da995fcb97ddbe" },
+    { name = "better-robot", extras = ["viewer"], git = "https://github.com/rihat99/BetterRobot?rev=46c3d97945406dfaa298d8c2e8d1ae7f3fecee38" },
     { name = "matplotlib", specifier = ">=3.8" },
     { name = "mkdocs", specifier = ">=1.6,<2" },
     { name = "mkdocs-material", specifier = ">=9.5" },
@@ -97,7 +97,7 @@ dev = [
 [[package]]
 name = "better-robot"
 version = "0.1.0"
-source = { git = "https://github.com/rihat99/BetterRobot?rev=56fa5bd8769d8eb94afc7f1f40da995fcb97ddbe#56fa5bd8769d8eb94afc7f1f40da995fcb97ddbe" }
+source = { git = "https://github.com/rihat99/BetterRobot?rev=46c3d97945406dfaa298d8c2e8d1ae7f3fecee38#46c3d97945406dfaa298d8c2e8d1ae7f3fecee38" }
 dependencies = [
     { name = "numpy" },
     { name = "torch" },
