@@ -29,9 +29,10 @@ def _parse_args() -> argparse.Namespace:
 
 
 def _asset_sha256(directory: Path, names: tuple[str, ...]) -> str:
-    """Provenance ``asset_sha256``: sha256 of the ``sha256sum`` listing of the oracle's asset files, names sorted.
+    """Return the provenance `asset_sha256` of the oracle's asset files.
 
-    Shell equivalent: ``cd DIR && sha256sum NAMES | sha256sum``.
+    It is the sha256 of the `sha256sum` listing of the files, names sorted. Shell
+    equivalent: `cd DIR && sha256sum NAMES | sha256sum`.
     """
     lines = []
     for name in sorted(names):
@@ -40,25 +41,31 @@ def _asset_sha256(directory: Path, names: tuple[str, ...]) -> str:
             for block in iter(lambda: stream.read(1 << 24), b""):
                 digest.update(block)
         lines.append(f"{digest.hexdigest()}  {name}\n")
-    return hashlib.sha256("".join(lines).encode()).hexdigest()
+
+    listing = "".join(lines).encode()
+    return hashlib.sha256(listing).hexdigest()
 
 
 def _load_data_struct(model_path: Path) -> Struct:
+    """Load the converted archive as the data struct that smplx's `SMPL` takes."""
     with np.load(model_path, allow_pickle=False) as archive:
         arrays = {name: archive[name] for name in archive.files}
+
+    # An archive without a dense J_regressor holds it as CSR parts: rebuild the
+    # sparse matrix.
     if "J_regressor" not in arrays:
-        arrays["J_regressor"] = csr_matrix(
-            (
-                arrays.pop("J_regressor_data"),
-                arrays.pop("J_regressor_indices"),
-                arrays.pop("J_regressor_indptr"),
-            ),
-            shape=tuple(int(value) for value in arrays.pop("J_regressor_shape")),
+        parts = (
+            arrays.pop("J_regressor_data"),
+            arrays.pop("J_regressor_indices"),
+            arrays.pop("J_regressor_indptr"),
         )
+        shape = tuple(int(value) for value in arrays.pop("J_regressor_shape"))
+        arrays["J_regressor"] = csr_matrix(parts, shape=shape)
     return Struct(**arrays)
 
 
 def _axis_angles(generator: torch.Generator, count: int) -> torch.Tensor:
+    """Draw (count, 3) axis-angles: random unit axes, angles uniform in [0, 1.5)."""
     directions = torch.randn(count, 3, generator=generator, dtype=torch.float64)
     directions = directions / directions.norm(dim=-1, keepdim=True)
     magnitudes = torch.rand(count, 1, generator=generator, dtype=torch.float64) * 1.5
@@ -68,7 +75,9 @@ def _axis_angles(generator: torch.Generator, count: int) -> torch.Tensor:
 def _case_grid() -> dict[
     str, tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor]
 ]:
+    """Build the named cases, each (betas, global_orient, body_pose, transl)."""
     generator = torch.Generator().manual_seed(SEED)
+
     zeros_betas = torch.zeros(NUM_BETAS, dtype=torch.float64)
     zeros_orient = torch.zeros(3, dtype=torch.float64)
     zeros_pose = torch.zeros(69, dtype=torch.float64)
@@ -77,12 +86,12 @@ def _case_grid() -> dict[
 
     for index in range(RANDOM_CASES):
         axes = _axis_angles(generator, 24)
-        betas = torch.randn(NUM_BETAS, generator=generator, dtype=torch.float64).clamp(
-            -2.0, 2.0
-        )
+        drawn = torch.randn(NUM_BETAS, generator=generator, dtype=torch.float64)
+        betas = drawn.clamp(-2.0, 2.0)
         transl = torch.randn(3, generator=generator, dtype=torch.float64) * 0.25
         cases[f"random_{index:02d}"] = (betas, axes[0], axes[1:].flatten(), transl)
 
+    # One random pose under zero, +2 and -2 betas.
     beta_pose = _axis_angles(generator, 23).flatten()
     cases["beta_zero"] = (zeros_betas, zeros_orient, beta_pose, zeros_transl)
     cases["beta_plus_two"] = (
@@ -97,6 +106,8 @@ def _case_grid() -> dict[
         beta_pose,
         zeros_transl,
     )
+
+    # A ramp of betas with a root rotation and translation and no body pose.
     cases["root_wart"] = (
         torch.linspace(-1.5, 1.5, NUM_BETAS, dtype=torch.float64),
         torch.tensor([0.8, -0.6, 0.4], dtype=torch.float64),
@@ -110,6 +121,7 @@ def main() -> None:
     """Evaluate the fixed grid and write one compressed archive per case."""
     args = _parse_args()
     args.output_dir.mkdir(parents=True, exist_ok=True)
+
     data_struct = _load_data_struct(args.model_path)
     model = SMPL(
         model_path=str(args.model_path),
@@ -121,7 +133,9 @@ def main() -> None:
         create_body_pose=False,
         create_transl=False,
     )
+    # The goldens keep one joint per skin-weight column.
     joint_count = int(data_struct.weights.shape[-1])
+
     provenance = {
         "oracle": f"smplx=={importlib.metadata.version('smplx')}",
         "generator": "tools/parity/smplx/dump_smpl.py",
