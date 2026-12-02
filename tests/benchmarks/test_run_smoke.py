@@ -41,6 +41,18 @@ def test_runner_times_a_counter_row_with_its_context(tmp_path: Path) -> None:
     assert {"commit", "dirty", "command", "torch", "device_name", "env", "loadavg_start", "loadavg_end"} <= meta.keys()
 
 
+def test_rows_the_run_does_not_measure_stop_it(tmp_path: Path) -> None:
+    """A ``--rows`` id that names no row of the mode measured nothing, and the gate passed with 0 problems."""
+    command = [sys.executable, str(REPO_ROOT / "benchmarks" / "run.py"), "--counters-only", "--rows", "no/such/row"]
+    command += ["--out", str(tmp_path / "run.json")]
+    env = {**os.environ, "BETTER_ROBOT_INTERNAL_CHECKS": "0"}
+    completed = subprocess.run(
+        command, cwd=REPO_ROOT, env=env, capture_output=True, text=True, timeout=600, check=False
+    )
+    assert completed.returncode == 1, completed.stdout[-2000:] + completed.stderr[-2000:]
+    assert "--rows names rows this run does not measure: ['no/such/row']" in completed.stderr
+
+
 @pytest.mark.licensed
 def test_licensed_rows_time_a_large_batch_with_both_allocators_and_a_load(tmp_path: Path) -> None:
     sweep_row, load_row = "SMPL/fk/B1024/default", "load/soma"

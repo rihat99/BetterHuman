@@ -505,7 +505,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--licensed", action="store_true", help="also the rows that read $BETTERHUMAN_MODELS_DIR")
     parser.add_argument("--repeats", type=int, default=20, help="max timed calls per row (fewer once a row passes 2 s)")
     parser.add_argument("--threads", type=int, default=1)
-    parser.add_argument("--rows", default=None, help="measure only these comma-separated row ids")
+    parser.add_argument("--rows", default=None, help="measure these comma-separated row ids only; each must exist")
     parser.add_argument("--max-call-s", type=float, default=20.0, help="skip larger sweep batches past this call time")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--counters-only", action="store_true", help="counter rows only, no wall time; check thresholds")
@@ -548,6 +548,9 @@ def main() -> None:
         cases = [case for case in sweep_cases(args, device) if args.rows is None or case.row in args.rows]
         rows += measure_sweep(cases, args, sync)
         rows += load_rows(args, device, sync)
+    unmeasured = sorted(args.rows - {row["row"] for row in rows}) if args.rows is not None else []
+    if unmeasured:  # a gate that measured nothing would pass
+        sys.exit(f"--rows names rows this run does not measure: {unmeasured}")
     if not (args.counters_only or args.memory_only):
         if not any(os.environ.get(name) for name in FIXED_MALLOC):
             fixed_malloc_numbers(rows, args)
