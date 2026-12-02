@@ -31,7 +31,7 @@ SMPLX_FRAMES = {"left_heel": (8846, None), "right_heel": (8635, "right_ankle")}
 
 
 def _read_once(path: Path, schema: ModelSchema) -> dict[str, torch.Tensor | np.ndarray]:
-    """Read an archive with `io.load.load_model_npz`, once per path and session."""
+    """Read an archive with `load_model_npz`, once per path and session."""
     if path not in _READS:
         _READS[path] = load_model_npz(path, schema)
     return dict(_READS[path])
@@ -50,7 +50,7 @@ def random_weight_arrays(family: str) -> dict[str, torch.Tensor | np.ndarray]:
 
 
 def random_weight_spec(family: str, **options: Any) -> bh.FamilySpec:
-    """Build the spec of one random-weight archive with the family's full loader.
+    """Build a random-weight spec with the family's full loader.
 
     It equals `bh.families.<family>(<family>_random.npz, **options)`, on the arrays read
     once per session.

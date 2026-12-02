@@ -26,7 +26,7 @@ def identity() -> bh.Identity:
 
 
 def _trajectory(identity: bh.Identity, batch: int, length: int) -> torch.Tensor:
-    """Return a seeded (batch, length, nq) trajectory: neutral root, random joints."""
+    """Return a seeded (batch, length, nq) trajectory with random joints."""
     q = identity.model.q_neutral.expand(batch, length, identity.model.nq).clone()
     generator = torch.Generator().manual_seed(0)
     step = 0.1 * torch.randn(

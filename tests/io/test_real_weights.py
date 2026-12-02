@@ -1,4 +1,4 @@
-"""The licensed weight files load, and the chumpy converter keeps them bit for bit."""
+"""Licensed weight files load, and the chumpy converter keeps them exact."""
 
 from __future__ import annotations
 

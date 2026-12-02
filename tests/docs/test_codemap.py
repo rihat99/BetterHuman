@@ -1,9 +1,9 @@
 """The architecture page's package map equals the edge tables.
 
-This is principle 7.7. `docs/concepts/architecture.md` copies `ALLOWED` and `BR_ALLOWED` of
-`tests/contract/test_layer_dependencies.py` as one `unit -> imports` line per row. Each
-table sits in a `text` fence whose first line names it. This test reads the page and the
-tables and fails when they differ.
+This is principle 7.7. `docs/concepts/architecture.md` copies `ALLOWED` and
+`BR_ALLOWED` of `tests/contract/test_layer_dependencies.py` as one `unit -> imports`
+line per row. Each table sits in a `text` fence whose first line names it. This test
+reads the page and the tables and fails when they differ.
 """
 
 from __future__ import annotations

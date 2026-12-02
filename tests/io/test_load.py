@@ -1,4 +1,7 @@
-"""Weight paths, the models directory and the archive reader `load_model_npz`."""
+"""Weight paths, the models directory and the archive reader.
+
+The archive reader is `load_model_npz`.
+"""
 
 from __future__ import annotations
 
@@ -16,7 +19,7 @@ from better_human.io.schema import MHR_CORRECTIVE_FIELDS, MHR_SCHEMA, SMPL_SCHEM
 
 
 def _write_dense_fixture(path: Path, *, object_template: bool = False) -> None:
-    """Write a small SMPL archive of zeros, optionally with an object-valued template."""
+    """Write a small SMPL archive of zeros, or with an object-valued template."""
     vertex_count = 4
     joint_count = 3
 
@@ -25,6 +28,7 @@ def _write_dense_fixture(path: Path, *, object_template: bool = False) -> None:
         if object_template
         else np.zeros((vertex_count, 3), dtype=np.float64)
     )
+
     np.savez(
         path,
         v_template=template,
@@ -164,9 +168,9 @@ def test_an_unreadable_archive_is_a_format_error_naming_the_path(
     valid = tmp_path / "valid.npz"
     _write_dense_fixture(valid)
     raw = valid.read_bytes()
+    model_path = tmp_path / f"{corruption}.npz"
 
     # Corrupt the archive: not a zip, empty, cut short, or a bare .npy file.
-    model_path = tmp_path / f"{corruption}.npz"
     if corruption == "garbage":
         model_path.write_bytes(b"this is not a zip archive" * 10)
     elif corruption == "empty":
