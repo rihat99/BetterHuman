@@ -24,6 +24,10 @@ def _sign_invariant_quaternion_error(
     actual: torch.Tensor,
     expected: torch.Tensor,
 ) -> float:
+    """Return the largest error of unit quaternions, each taken up to its sign.
+
+    A quaternion and its negation are the same rotation.
+    """
     direct = (actual - expected).abs().amax(dim=-1)
     sign_flipped = (actual + expected).abs().amax(dim=-1)
     return torch.minimum(direct, sign_flipped).amax().item()
@@ -31,11 +35,12 @@ def _sign_invariant_quaternion_error(
 
 @pytest.fixture(scope="module")
 def mhr_lod1_goldens() -> Path:
-    """The LOD1 pymomentum golden directory in the models directory."""
+    """Return the folder of the LOD1 pymomentum goldens in the models directory."""
     return golden_dir("mhr_lod1")
 
 
-# The oracle ships as TorchScript (`assets/mhr_model.pt`); torch 2.13 deprecates torch.jit.load yet still loads it.
+# The oracle ships as TorchScript (`assets/mhr_model.pt`); torch 2.13 deprecates
+# torch.jit.load yet still loads it.
 @pytest.mark.filterwarnings("ignore:`torch.jit.load` is deprecated:DeprecationWarning")
 def test_released_torchscript_agrees_with_pymomentum_goldens(
     mhr_lod1_goldens: Path,
@@ -47,6 +52,7 @@ def test_released_torchscript_agrees_with_pymomentum_goldens(
     try:
         with torch.inference_mode():
             for case in CASES:
+                # The inputs and expected outputs of one case.
                 golden_path = mhr_lod1_goldens / f"{case}.npz"
                 assert golden_path.is_file(), f"MHR golden is absent: {golden_path}"
                 with np.load(golden_path, allow_pickle=False) as golden:
@@ -66,6 +72,8 @@ def test_released_torchscript_agrees_with_pymomentum_goldens(
                     )
                     expected_state = torch.from_numpy(golden["skel_state"])
 
+                # The TorchScript model works in centimetres; length_scale converts to
+                # metres.
                 vertices_cm, state = model(
                     identity,
                     model_parameters,
@@ -76,6 +84,9 @@ def test_released_torchscript_agrees_with_pymomentum_goldens(
                 assert state.shape == (1, 127, 8)
                 assert vertices_cm.dtype == torch.float32
                 assert state.dtype == torch.float32
+
+                # The largest errors: vertices and joint positions in metres,
+                # quaternions up to sign, and scales.
                 vertices = vertices_cm[0] * length_scale
                 state = state[0]
                 vertex_error = (vertices - expected_vertices).abs().amax().item()
