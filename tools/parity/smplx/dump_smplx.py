@@ -30,9 +30,10 @@ def _parse_args() -> argparse.Namespace:
 
 
 def _asset_sha256(directory: Path, names: tuple[str, ...]) -> str:
-    """Provenance ``asset_sha256``: sha256 of the ``sha256sum`` listing of the oracle's asset files, names sorted.
+    """Return the provenance `asset_sha256` of the oracle's asset files.
 
-    Shell equivalent: ``cd DIR && sha256sum NAMES | sha256sum``.
+    It is the sha256 of the `sha256sum` listing of the files, names sorted. Shell
+    equivalent: `cd DIR && sha256sum NAMES | sha256sum`.
     """
     lines = []
     for name in sorted(names):
@@ -41,12 +42,15 @@ def _asset_sha256(directory: Path, names: tuple[str, ...]) -> str:
             for block in iter(lambda: stream.read(1 << 24), b""):
                 digest.update(block)
         lines.append(f"{digest.hexdigest()}  {name}\n")
-    return hashlib.sha256("".join(lines).encode()).hexdigest()
+
+    listing = "".join(lines).encode()
+    return hashlib.sha256(listing).hexdigest()
 
 
 def _axis_angles(
     generator: torch.Generator, count: int, maximum: float = 1.5
 ) -> torch.Tensor:
+    """Draw (count, 3) axis-angles: random unit axes, angles uniform in [0, maximum)."""
     directions = torch.randn(count, 3, generator=generator, dtype=torch.float64)
     directions = directions / directions.norm(dim=-1, keepdim=True)
     magnitudes = (
@@ -62,6 +66,11 @@ def _zero_case(
     flat_hand_mean: bool = False,
     num_pca_comps: int | None = DEFAULT_PCA,
 ) -> dict[str, Any]:
+    """Build a case of zero inputs, with the model options it needs.
+
+    A hand pose has `num_pca_comps` PCA coefficients, or 45 axis-angle values when
+    `num_pca_comps` is None.
+    """
     hand_width = 45 if num_pca_comps is None else num_pca_comps
     return {
         "num_betas": num_betas,
@@ -82,7 +91,10 @@ def _zero_case(
 
 
 def _case_grid() -> dict[str, dict[str, Any]]:
+    """Build the named cases, each the model options and the `SMPLX` inputs."""
     generator = torch.Generator().manual_seed(SEED)
+
+    # Every case starts at zero inputs; the steps below set what each one varies.
     cases = {
         "zero_pca_mean": _zero_case(),
         "zero_pca_flat": _zero_case(flat_hand_mean=True),
@@ -106,6 +118,8 @@ def _case_grid() -> dict[str, dict[str, Any]]:
         "full_both": _zero_case(num_pca_comps=None),
         "root_wart": _zero_case(),
     }
+
+    # Shape and expression.
     cases["beta_plus_two"]["betas"].fill_(2.0)
     cases["beta_minus_two"]["betas"].fill_(-2.0)
     cases["expression_plus_two"]["expression"].fill_(2.0)
@@ -116,6 +130,8 @@ def _case_grid() -> dict[str, dict[str, Any]]:
     cases["reduced_shape_expression"]["expression"] = torch.tensor(
         [0.5, -0.25, 0.75], dtype=torch.float64
     )
+
+    # Face poses, one at a time and all together.
     cases["jaw"]["jaw_pose"] = torch.tensor([0.4, -0.2, 0.1], dtype=torch.float64)
     cases["left_eye"]["leye_pose"] = torch.tensor(
         [0.2, 0.1, -0.15], dtype=torch.float64
@@ -129,6 +145,8 @@ def _case_grid() -> dict[str, dict[str, Any]]:
     cases["face_all"]["expression"] = torch.linspace(
         -1.0, 1.0, DEFAULT_EXPRESSION, dtype=torch.float64
     )
+
+    # Hand poses as PCA coefficients.
     cases["pca_left"]["left_hand_pose"] = torch.linspace(
         -0.7, 0.7, DEFAULT_PCA, dtype=torch.float64
     )
@@ -147,10 +165,14 @@ def _case_grid() -> dict[str, dict[str, Any]]:
     cases["pca_twelve"]["right_hand_pose"] = (
         torch.randn(12, generator=generator, dtype=torch.float64) * 0.4
     )
+
+    # Hand poses as full axis-angles.
     cases["full_left"]["left_hand_pose"] = _axis_angles(generator, 15).flatten()
     cases["full_right"]["right_hand_pose"] = _axis_angles(generator, 15).flatten()
     cases["full_both"]["left_hand_pose"] = _axis_angles(generator, 15).flatten()
     cases["full_both"]["right_hand_pose"] = _axis_angles(generator, 15).flatten()
+
+    # A ramp of betas with a root rotation and translation.
     cases["root_wart"]["betas"] = torch.linspace(
         -1.5, 1.5, DEFAULT_BETAS, dtype=torch.float64
     )
@@ -159,16 +181,21 @@ def _case_grid() -> dict[str, dict[str, Any]]:
     )
     cases["root_wart"]["transl"] = torch.tensor([1.25, -0.75, 0.5], dtype=torch.float64)
 
+    # Random bodies: PCA hands at even indices, full hands at odd ones, and a flat
+    # hand mean at every third.
     for index in range(RANDOM_CASES):
         num_pca_comps = DEFAULT_PCA if index % 2 == 0 else None
         case = _zero_case(flat_hand_mean=index % 3 == 0, num_pca_comps=num_pca_comps)
         axes = _axis_angles(generator, 25)
-        case["betas"] = torch.randn(
+        drawn_betas = torch.randn(
             DEFAULT_BETAS, generator=generator, dtype=torch.float64
-        ).clamp(-2.0, 2.0)
-        case["expression"] = torch.randn(
+        )
+        case["betas"] = drawn_betas.clamp(-2.0, 2.0)
+        drawn_expression = torch.randn(
             DEFAULT_EXPRESSION, generator=generator, dtype=torch.float64
-        ).clamp(-2.0, 2.0)
+        )
+        case["expression"] = drawn_expression.clamp(-2.0, 2.0)
+
         case["global_orient"] = axes[0]
         case["body_pose"] = axes[1:22].flatten()
         case["jaw_pose"], case["leye_pose"], case["reye_pose"] = (
@@ -176,6 +203,7 @@ def _case_grid() -> dict[str, dict[str, Any]]:
             axes[23],
             axes[24],
         )
+
         hand_width = DEFAULT_PCA if num_pca_comps is not None else 45
         case["left_hand_pose"] = (
             torch.randn(hand_width, generator=generator, dtype=torch.float64) * 0.35
@@ -189,6 +217,10 @@ def _case_grid() -> dict[str, dict[str, Any]]:
 
 
 def _make_model(model_path: Path, case: dict[str, Any]) -> SMPLX:
+    """Build the `SMPLX` oracle for a case's model options.
+
+    The model holds no inputs of its own: each case passes them.
+    """
     num_pca_comps = case["num_pca_comps"]
     return SMPLX(
         model_path=str(model_path),
@@ -215,6 +247,7 @@ def main() -> None:
     """Evaluate the fixed SMPL-X grid and write one archive per case."""
     args = _parse_args()
     args.output_dir.mkdir(parents=True, exist_ok=True)
+
     models: dict[tuple[int, int, bool, int | None], SMPLX] = {}
     provenance = {
         "oracle": f"smplx=={importlib.metadata.version('smplx')}",
@@ -223,7 +256,9 @@ def main() -> None:
         "dtype": "float64",
         "seed": SEED,
     }
+
     for name, case in _case_grid().items():
+        # One model per set of model options, built on first use.
         key = (
             case["num_betas"],
             case["num_expression"],
@@ -233,6 +268,7 @@ def main() -> None:
         if key not in models:
             models[key] = _make_model(args.model_path, case)
         model = models[key]
+
         with torch.no_grad():
             output = model(
                 betas=case["betas"][None],
@@ -246,6 +282,8 @@ def main() -> None:
                 right_hand_pose=case["right_hand_pose"][None],
                 transl=case["transl"][None],
             )
+
+        # The goldens keep the 55 skeleton joints of SMPL-X.
         np.savez_compressed(
             args.output_dir / f"{name}.npz",
             num_betas=np.int64(case["num_betas"]),
