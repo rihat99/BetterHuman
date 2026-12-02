@@ -9,7 +9,7 @@ The names you will use:
 | Name | What it does |
 |---|---|
 | `terms.human_state(identity)` | the cached `HumanState` of a fixed subject; `identity_name=` reads a fitted one |
-| `terms.baked_identity(human, "betas")` | the cached `Identity` baked from shape variables |
+| `terms.baked_identity(human, "betas")` | the cached `Identity` baked from shape variables; `mass=False` leaves out the part inertias, which a fit without dynamics never reads |
 | `terms.joints`, `terms.points`, `terms.landmarks` | 3D joints, mesh points (markers) and the family's landmarks against data |
 | `terms.reprojection` | the same points in 2D, through a pinhole camera |
 | `terms.ground` | mesh points below the ground plane |
@@ -48,8 +48,9 @@ largest joint error: 8.9e-08 m
 
 ## Fit shape and pose to markers
 
-Make `betas` a variable too: `baked_identity` bakes it inside the problem and `human_state` poses the result. Here
-138 mesh points of a shaped and posed subject are the markers:
+Make `betas` a variable too: `baked_identity` bakes it inside the problem, without the part inertias that no term
+here reads (`mass=False`), and `human_state` poses the result. Here 138 mesh points of a shaped and posed subject are
+the markers:
 
 ```python
 markers = torch.arange(0, 6890, 50)  # vertex ids
@@ -58,7 +59,7 @@ data = truth.forward(integrate(model, model.q_neutral, 0.1 * torch.randn(1, mode
 
 variables = {"q": model.q_neutral[None].clone(), "betas": torch.zeros(1, 10)}
 problem = Problem(variables, manifolds={"q": RobotManifold(model)}, data={"markers": data})
-problem.cached(terms.baked_identity(human, "betas"), name="identity")
+problem.cached(terms.baked_identity(human, "betas", mass=False), name="identity")
 problem.cached(terms.human_state(identity_name="identity"), name="state")
 problem.residual("markers", terms.points(markers, target="markers"))
 result = solve(problem, LevenbergMarquardt(), iterations=50)

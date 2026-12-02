@@ -84,3 +84,16 @@ def test_root_wrench_rejects_unbatched_or_short_trajectories(identity: bh.Identi
         term.fn(identity.model.q_neutral.expand(1, 2, identity.model.nq), torch.zeros(1, 2, 0, 3))
     with pytest.raises(ShapeError, match="forces must be"):
         term.fn(identity.model.q_neutral.expand(1, 3, identity.model.nq), torch.zeros(1, 3, 1, 3))
+
+
+def test_baked_identity_passes_mass_to_the_bake(identity: bh.Identity) -> None:
+    """The term's bake is ``human.bake(mass=mass, betas=...)``: without the part inertias for ``mass=False``, with them
+    by default."""
+    human = identity.human
+    betas = 0.5 * torch.randn(2, 10, generator=torch.Generator().manual_seed(0), dtype=torch.float64)
+    for mass in (False, True):
+        baked = terms.baked_identity(human, "betas", mass=mass).fn(betas)
+        expected = human.bake(betas=betas, mass=mass)
+        assert baked.mass is mass
+        assert torch.equal(baked.model.body_inertias, expected.model.body_inertias)
+    assert terms.baked_identity(human, "betas").fn(betas).mass

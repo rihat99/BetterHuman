@@ -40,9 +40,10 @@ class ClassicFormat(ABC):
 
     @abstractmethod
     def from_fields(
-        self, human: HumanModel, fields: Mapping[str, torch.Tensor]
+        self, human: HumanModel, fields: Mapping[str, torch.Tensor], *, mass: bool
     ) -> tuple[Identity, torch.Tensor, dict[str, torch.Tensor]]:
-        """``(identity, q (..., nq), streams)`` of ``fields`` ``(..., *shape)``; an omitted field arrives as zeros."""
+        """``(identity, q (..., nq), streams)`` of ``fields`` ``(..., *shape)``; an omitted field arrives as zeros. The
+        identity is ``human.bake(mass=mass, ...)``."""
 
     @abstractmethod
     def to_fields(
@@ -51,10 +52,12 @@ class ClassicFormat(ABC):
         """The fields of ``q (..., nq)`` and every stream group ``(..., n)``, all at one batch that covers the identity's."""
 
 
-def from_classic(human: HumanModel, classic: Any) -> tuple[Identity, torch.Tensor, dict[str, torch.Tensor]]:
+def from_classic(
+    human: HumanModel, classic: Any, *, mass: bool = True
+) -> tuple[Identity, torch.Tensor, dict[str, torch.Tensor]]:
     """``(identity, q (..., nq), streams)`` of a family's ``*Classic`` parameters; the identity is baked from them.
 
-    An omitted field is zero. Raises :class:`~better_robot.exceptions.ArgumentError` when ``human`` is not a
+    An omitted field is zero. ``mass`` is :meth:`HumanModel.bake`'s: ``False`` leaves out the part inertias. Raises :class:`~better_robot.exceptions.ArgumentError` when ``human`` is not a
     :class:`HumanModel`, when ``classic`` is not the family's ``*Classic`` or sets a field the model was loaded without
     (``hands=False``, ``face=False``, ``expression=False``); :class:`~better_robot.exceptions.ShapeError`,
     :class:`~better_robot.exceptions.DtypeMismatchError` or :class:`~better_robot.exceptions.DeviceMismatchError`
@@ -87,7 +90,7 @@ def from_classic(human: HumanModel, classic: Any) -> tuple[Identity, torch.Tenso
                 "expression=False); leave it None"
             )
     check_broadcast(**batches)
-    return classic_format.from_fields(human, fields)
+    return classic_format.from_fields(human, fields, mass=mass)
 
 
 def to_classic(identity: Identity, q: torch.Tensor, *, streams: Mapping[str, torch.Tensor] | None = None) -> Any:

@@ -54,7 +54,8 @@ False 0.0
 True 77.8 kg
 ```
 
-A term that needs the inertias, such as `terms.root_wrench`, refuses an identity without them.
+`terms.baked_identity` and `bh.from_classic`, which bake for you, take the same `mass=`. A term that needs the
+inertias, such as `terms.root_wrench`, refuses an identity without them.
 
 ## Dynamics on the body
 

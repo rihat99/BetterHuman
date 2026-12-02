@@ -22,6 +22,7 @@ import better_human as bh
 from better_human.core import ClassicFormat
 from better_human.families import FLAMEClassic, MHRClassic, SMPLFamilyFormat, SOMAClassic
 from better_human.io import weight_path
+from tests.support.random_archives import random_weight_spec
 from tests.support.synthetic import flame_spec, write_family
 
 #: Leading batch shapes the drawn fields take in turn: two axes, broadcast between the fields to ``BROADCAST``.
@@ -231,6 +232,38 @@ def test_the_cases_cover_every_family_and_format() -> None:
     formats = {getattr(bh.families, name) for name in bh.families.__all__}
     formats = {value for value in formats if inspect.isclass(value) and issubclass(value, ClassicFormat)}
     assert {expected for _, expected, _ in CASES.values()} == formats
+
+
+#: One case per classic format whose part meshes close, so its body carries inertias (the synthetic FLAME and MANO
+#: meshes do not).
+MASS_CASES: dict[str, Callable[[Path], bh.FamilySpec]] = {
+    "smpl-random": lambda _: random_weight_spec("smpl", dtype=F64),
+    "mhr": CASES["mhr"][0],
+    "soma-float64": CASES["soma-float64"][0],
+}
+
+
+@pytest.mark.parametrize(
+    "case", [pytest.param(case, marks=() if case == "smpl-random" else pytest.mark.licensed) for case in MASS_CASES]
+)
+def test_from_classic_passes_mass_to_the_bake(tmp_path: Path, case: str) -> None:
+    """``from_classic(mass=False)`` bakes without the part inertias, and their ``with_mass()`` equals the default
+    call's, bit for bit; ``q`` and the streams do not depend on ``mass``."""
+    human = bh.HumanModel.from_spec(MASS_CASES[case](tmp_path))
+    spec = human.spec
+    generator = torch.Generator().manual_seed(0)
+    fields = {
+        name: 0.3 * torch.randn(2, *shape, generator=generator, dtype=spec.dtype)
+        for name, shape in spec.classic.field_shapes(spec).items()
+    }
+    classic = spec.classic.classic_type(**fields)
+    massless, q, streams = bh.from_classic(human, classic, mass=False)
+    default, q_default, streams_default = bh.from_classic(human, classic)
+    assert not massless.mass and default.mass
+    assert torch.equal(massless.with_mass().model.body_inertias, default.model.body_inertias)
+    assert torch.equal(q, q_default) and streams.keys() == streams_default.keys()
+    for name, value in streams.items():
+        assert torch.equal(value, streams_default[name]), name
 
 
 def test_smpl_family_axis_angles_keep_the_quaternion_sign(tmp_path: Path) -> None:
