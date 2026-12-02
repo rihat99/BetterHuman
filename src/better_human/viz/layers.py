@@ -82,8 +82,8 @@ def skin(identity: Identity) -> Skin:
             "mesh_layer"
         )
 
-    # At q_neutral the native joints must sit on their model joints, and every skin
-    # affine must be the identity.
+    # At q_neutral each native joint must match its model joint, and every skin affine
+    # must be [I | 0].
     with torch.no_grad():
         rest = identity.forward(identity.model.q_neutral)
         # (J, 7) model joints, in native order.
@@ -99,6 +99,7 @@ def skin(identity: Identity) -> Skin:
             and torch.allclose(native[..., 3], joints[..., :3], atol=_BIND_ATOL)
             and torch.allclose(affines, bound, atol=_BIND_ATOL)
         )
+
     if not follows:
         raise ArgumentError(
             f"{human.spec.name}'s skinning does not follow its model's joints from "
