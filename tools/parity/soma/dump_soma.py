@@ -1,17 +1,21 @@
-"""Dump deterministic float32 SOMA-X parity goldens (mid LOD, metres) from the reference package.
+"""Dump deterministic float32 SOMA-X parity goldens (mid LOD, metres) from the
+reference package.
 
-Run with the upstream reference environment and ``CUDA_VISIBLE_DEVICES=""`` (warp enumerates GPUs otherwise).
-Writes one ``np.savez`` archive per case: float32 unless noted, metres, y-up, column-vector 4x4 transforms
-(``M @ [p; 1]``), joints in the converted archive's order (V = 18056 vertices, J = 110 skin joints, P = 78 public):
+Run with the upstream reference environment and ``CUDA_VISIBLE_DEVICES=""`` (warp
+enumerates GPUs otherwise). Writes one ``np.savez`` archive per case: float32 unless
+noted, metres, y-up, column-vector 4x4 transforms (``M @ [p; 1]``), joints in the
+converted archive's order (V = 18056 vertices, J = 110 skin joints, P = 78 public):
 
-- ``format_version`` () int64 = 2, ``case_name`` () str, ``seed`` () int64, ``apply_correctives`` () bool.
-- ``identity_coeffs`` (128,); ``poses`` (77, 3) axis-angle of the public joints after Root, relative to the T-pose;
-  ``transl`` (3,) world position of Hips.
-- ``vertices`` (V, 3), ``joints`` (77, 3), ``transforms`` (P, 4, 4): the outputs of ``SOMALayer.pose``.
-- ``skin_transforms`` (J, 4, 4): posed world transforms of all skin joints, twist helpers included, as passed to
-  linear blend skinning (new in version 2).
-- ``rest_shape`` (V, 3), ``bind_transforms`` (J, 4, 4): reposed rest mesh and bind transforms cached by
-  ``SOMALayer.prepare_identity``.
+- ``format_version`` () int64 = 2, ``case_name`` () str, ``seed`` () int64,
+  ``apply_correctives`` () bool.
+- ``identity_coeffs`` (128,); ``poses`` (77, 3) axis-angle of the public joints after
+  Root, relative to the T-pose; ``transl`` (3,) world position of Hips.
+- ``vertices`` (V, 3), ``joints`` (77, 3), ``transforms`` (P, 4, 4): the outputs of
+  ``SOMALayer.pose``.
+- ``skin_transforms`` (J, 4, 4): posed world transforms of all skin joints, twist
+  helpers included, as passed to linear blend skinning (new in version 2).
+- ``rest_shape`` (V, 3), ``bind_transforms`` (J, 4, 4): reposed rest mesh and bind
+  transforms cached by ``SOMALayer.prepare_identity``.
 - ``provenance`` () str: JSON ``{oracle, generator, asset_sha256, dtype, seed}``.
 """
 
@@ -49,7 +53,9 @@ POSE_SIGMA = 0.4
 TRANSL_SIGMA = 0.5
 BIG_SHAPE_SIGMA = 2.5
 TWIST_ANGLE_RANGE = (1.0, 1.5)
-# Pose rotations are relative to the T-pose world axes: arm bones lie along x, leg bones along -y.
+
+# Pose rotations are relative to the T-pose world axes: arm bones lie along x, leg
+# bones along -y.
 ARM_TWISTS = (
     ("LeftArm", "LeftForeArm", "LeftHand", "RightArm", "RightForeArm", "RightHand"),
     0,
@@ -63,6 +69,17 @@ LOGGER = logging.getLogger(__name__)
 
 
 class _Case(NamedTuple):
+    """One golden case: the oracle's inputs and the seed that drew them.
+
+    Attributes:
+        identity_coeffs: (128,) identity coefficients.
+        poses: (77, 3) axis-angle of the public joints after Root, relative to the
+            T-pose.
+        transl: (3,) world position of Hips.
+        apply_correctives: Whether the pose applies the correctives model.
+        seed: The seed of the case.
+    """
+
     identity_coeffs: np.ndarray
     poses: np.ndarray
     transl: np.ndarray
@@ -82,15 +99,19 @@ def _parse_args() -> argparse.Namespace:
         "--output-dir",
         type=Path,
         required=True,
-        help="Directory for the golden archives: $BETTERHUMAN_MODELS_DIR/goldens/soma_mid",
+        help=(
+            "Directory for the golden archives: "
+            "$BETTERHUMAN_MODELS_DIR/goldens/soma_mid"
+        ),
     )
     return parser.parse_args()
 
 
 def _asset_sha256(directory: Path, names: tuple[str, ...]) -> str:
-    """Provenance ``asset_sha256``: sha256 of the ``sha256sum`` listing of the oracle's asset files, names sorted.
+    """Return the provenance `asset_sha256` of the oracle's asset files.
 
-    Shell equivalent: ``cd DIR && sha256sum NAMES | sha256sum``.
+    It is the sha256 of the `sha256sum` listing of the files, names sorted. Shell
+    equivalent: `cd DIR && sha256sum NAMES | sha256sum`.
     """
     lines = []
     for name in sorted(names):
@@ -99,7 +120,9 @@ def _asset_sha256(directory: Path, names: tuple[str, ...]) -> str:
             for block in iter(lambda: stream.read(1 << 24), b""):
                 digest.update(block)
         lines.append(f"{digest.hexdigest()}  {name}\n")
-    return hashlib.sha256("".join(lines).encode()).hexdigest()
+
+    listing = "".join(lines).encode()
+    return hashlib.sha256(listing).hexdigest()
 
 
 def _random_case(
@@ -110,6 +133,7 @@ def _random_case(
     transl_sigma: float,
     apply_correctives: bool = True,
 ) -> _Case:
+    """Draw a case with normal identity, pose and translation of the given sigmas."""
     generator = np.random.default_rng(seed)
     identity = identity_sigma * generator.standard_normal(SHAPE_COUNT)
     poses = pose_sigma * generator.standard_normal((POSE_JOINT_COUNT, 3))
@@ -126,9 +150,14 @@ def _random_case(
 def _twist_case(
     seed: int, public_joint_names: tuple[str, ...], joints: tuple[str, ...], axis: int
 ) -> _Case:
-    """Random identity, zero pose except large single-axis twists about the named bones."""
+    """Draw a random identity with large twists about the named bones.
+
+    The pose is zero except a single-axis twist of each named bone about `axis`.
+    """
     generator = np.random.default_rng(seed)
     identity = generator.standard_normal(SHAPE_COUNT).astype(np.float32)
+
+    # The rows of the pose start after Root, the first public joint.
     poses = np.zeros((POSE_JOINT_COUNT, 3), dtype=np.float32)
     for name in joints:
         angle = generator.uniform(*TWIST_ANGLE_RANGE) * generator.choice((-1.0, 1.0))
@@ -137,7 +166,7 @@ def _twist_case(
 
 
 def _big_shape_case(seed: int) -> _Case:
-    """Every shape coefficient at +-2.5 sigma, plus a random pose."""
+    """Draw every shape coefficient at +-2.5 sigma, plus a random pose."""
     generator = np.random.default_rng(seed)
     identity = BIG_SHAPE_SIGMA * generator.choice((-1.0, 1.0), size=SHAPE_COUNT)
     poses = POSE_SIGMA * generator.standard_normal((POSE_JOINT_COUNT, 3))
@@ -151,17 +180,20 @@ def _big_shape_case(seed: int) -> _Case:
 
 
 def _reflect_case(seed: int) -> _Case:
-    """A 5-sigma identity whose skeleton fit takes the Kabsch reflection branch (a covariance with det < 0).
+    """Build the case whose skeleton fit takes the Kabsch reflection branch.
 
-    The identity is the review search's pick (most negative covariance determinant among 64 identities): row 40 of
-    the third float64 ``torch.randn(64, 128)`` draw from seed 5, times 5. Pose and transl are random.
+    Its 5-sigma identity gives a covariance with det < 0. The identity is the review
+    search's pick (most negative covariance determinant among 64 identities): row 40
+    of the third float64 `torch.randn(64, 128)` draw from seed 5, times 5. Pose and
+    transl are random.
     """
+    # Skip the first two draws of the search.
     search = torch.Generator().manual_seed(5)
     for _ in range(2):
         torch.randn(64, SHAPE_COUNT, generator=search, dtype=torch.float64)
-    identity = (
-        5.0 * torch.randn(64, SHAPE_COUNT, generator=search, dtype=torch.float64)[40]
-    )
+    third_draw = torch.randn(64, SHAPE_COUNT, generator=search, dtype=torch.float64)
+    identity = 5.0 * third_draw[40]
+
     generator = np.random.default_rng(seed)
     poses = POSE_SIGMA * generator.standard_normal((POSE_JOINT_COUNT, 3))
     transl = TRANSL_SIGMA * generator.standard_normal(3)
@@ -175,7 +207,7 @@ def _reflect_case(seed: int) -> _Case:
 
 
 def _cases(public_joint_names: tuple[str, ...]) -> dict[str, _Case]:
-    """The 14 golden cases; case k uses seed BASE_SEED + k."""
+    """Build the 14 golden cases, case k with seed BASE_SEED + k."""
     names = [
         "zero",
         *(f"identity_{index:02d}" for index in range(3)),
@@ -187,11 +219,14 @@ def _cases(public_joint_names: tuple[str, ...]) -> dict[str, _Case]:
         "reflect_00",
     ]
     seeds = {name: BASE_SEED + index for index, name in enumerate(names)}
+
     cases = {
         "zero": _random_case(
             seeds["zero"], identity_sigma=0.0, pose_sigma=0.0, transl_sigma=0.0
         )
     }
+
+    # Identity alone, then identity, pose and translation.
     for name in names[1:4]:
         cases[name] = _random_case(
             seeds[name], identity_sigma=1.0, pose_sigma=0.0, transl_sigma=0.0
@@ -203,6 +238,8 @@ def _cases(public_joint_names: tuple[str, ...]) -> dict[str, _Case]:
             pose_sigma=POSE_SIGMA,
             transl_sigma=TRANSL_SIGMA,
         )
+
+    # Twists, correctives off, a big shape and the reflection branch.
     cases["twist_00"] = _twist_case(seeds["twist_00"], public_joint_names, *ARM_TWISTS)
     cases["twist_01"] = _twist_case(seeds["twist_01"], public_joint_names, *LEG_TWISTS)
     cases["correctives_off"] = _random_case(
@@ -218,13 +255,17 @@ def _cases(public_joint_names: tuple[str, ...]) -> dict[str, _Case]:
 
 
 def _record_skin_transforms(layer: SOMALayer) -> dict[str, torch.Tensor]:
-    """Wrap the layer's skinning so the world transforms of its latest call stay readable under "skin_transforms"."""
+    """Wrap the layer's skinning so that its latest transforms stay readable.
+
+    The world transforms of the latest call are under "skin_transforms".
+    """
     record: dict[str, torch.Tensor] = {}
     skin = layer.batched_skinning.linear_blend_skinning
 
     def recording_skin(
         world_transforms: torch.Tensor, **kwargs: torch.Tensor
     ) -> torch.Tensor:
+        """Record the world transforms, then skin as the layer does."""
         record["skin_transforms"] = world_transforms
         return skin(world_transforms, **kwargs)
 
@@ -235,10 +276,18 @@ def _record_skin_transforms(layer: SOMALayer) -> dict[str, torch.Tensor]:
 def _evaluate(
     layer: SOMALayer, case: _Case, record: dict[str, torch.Tensor]
 ) -> tuple[dict[str, np.ndarray], float, float]:
-    """Run upstream prepare_identity + pose; return float32 outputs and both timings in seconds."""
+    """Run upstream prepare_identity and pose on one case.
+
+    Returns:
+        The float32 outputs by name, and the seconds of prepare_identity and of pose.
+
+    Raises:
+        ValueError: An output with another dtype or shape.
+    """
     start = time.perf_counter()
     layer.prepare_identity(torch.from_numpy(case.identity_coeffs)[None])
     prepared = time.perf_counter()
+
     record.clear()
     output = layer.pose(
         torch.from_numpy(case.poses)[None],
@@ -246,6 +295,7 @@ def _evaluate(
         apply_correctives=case.apply_correctives,
     )
     posed = time.perf_counter()
+
     arrays = {
         "vertices": output.vertices[0],
         "joints": output.joints[0],
@@ -254,6 +304,8 @@ def _evaluate(
         "rest_shape": layer._cached_rest_shape[0],
         "bind_transforms": layer._cached_bind_transforms_world[0],
     }
+
+    # Every output is float32 with its documented shape.
     expected_shapes = {
         "vertices": (VERTEX_COUNT, 3),
         "joints": (POSE_JOINT_COUNT, 3),
@@ -267,6 +319,7 @@ def _evaluate(
             raise ValueError(
                 f"Unexpected upstream {key}: {value.dtype} {tuple(value.shape)}"
             )
+
     return (
         {key: value.detach().cpu().numpy() for key, value in arrays.items()},
         prepared - start,
@@ -275,10 +328,12 @@ def _evaluate(
 
 
 def main() -> None:
-    """Evaluate the fixed SOMA cases with upstream SOMALayer and write one archive per case."""
+    """Write one golden archive per fixed SOMA case, from upstream SOMALayer."""
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
     args = _parse_args()
-    torch.manual_seed(BASE_SEED)  # noqa: TID251 - pins the oracle's global RNG for the dump; C-DEP-3 binds the library
+
+    # Pin the oracle's global RNG for the dump; C-DEP-3 binds the library only.
+    torch.manual_seed(BASE_SEED)  # noqa: TID251
     layer = SOMALayer(
         data_root=args.assets_dir,
         device="cpu",
@@ -287,6 +342,7 @@ def main() -> None:
         output_unit=Unit.METERS,
     )
     record = _record_skin_transforms(layer)
+
     args.output_dir.mkdir(parents=True, exist_ok=True)
     cases = _cases(layer.public_joint_names)
     provenance = {
@@ -295,6 +351,7 @@ def main() -> None:
         "asset_sha256": _asset_sha256(args.assets_dir, ASSET_FILES),
         "dtype": "float32",
     }
+
     with torch.no_grad():
         for name, case in cases.items():
             arrays, prepare_seconds, pose_seconds = _evaluate(layer, case, record)
