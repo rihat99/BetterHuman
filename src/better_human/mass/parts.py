@@ -187,7 +187,7 @@ def _sum_into_parts(values: torch.Tensor, parts: torch.Tensor, num_parts: int) -
     if values.device.type == "cpu":
         sums = values.new_zeros((*values.shape[:-1], num_parts))
         return sums.scatter_add(-1, parts.expand(values.shape), values)
-    return values @ (parts[:, None] == torch.arange(num_parts, device=values.device)).to(dtype=values.dtype)
+    return values @ torch.nn.functional.one_hot(parts, num_parts).to(dtype=values.dtype)
 
 
 def _to_part_frame(part_poses: torch.Tensor, points: torch.Tensor) -> torch.Tensor:
