@@ -1,8 +1,9 @@
-"""The package map of the architecture page equals the edge tables (principle 7.7).
+"""The architecture page's package map equals the edge tables.
 
-``docs/concepts/architecture.md`` copies ``ALLOWED`` and ``BR_ALLOWED`` of ``tests/contract/test_layer_dependencies.py``
-as one ``unit -> imports`` line per row, each table in a ``text`` fence whose first line names it; this test reads
-the page and the tables and fails when they differ.
+This is principle 7.7. `docs/concepts/architecture.md` copies `ALLOWED` and
+`BR_ALLOWED` of `tests/contract/test_layer_dependencies.py` as one `unit -> imports`
+line per row. Each table sits in a `text` fence whose first line names it. This test
+reads the page and the tables and fails when they differ.
 """
 
 from __future__ import annotations
@@ -19,7 +20,10 @@ FENCE = re.compile(
 
 
 def _maps() -> dict[str, dict[str, set[str]]]:
-    """Title of each package-map fence to its rows, ``unit -> set of imports``."""
+    """Return the rows of each package-map fence, keyed by the fence's title.
+
+    A fence's rows map each unit to the set of its imports.
+    """
     maps = {}
     for fence in FENCE.finditer(PAGE.read_text()):
         rows = re.findall(r"^(\w+) +-> (.+)$", fence["body"], re.MULTILINE)
@@ -27,11 +31,12 @@ def _maps() -> dict[str, dict[str, set[str]]]:
             unit: set() if imports == "nothing" else set(imports.split())
             for unit, imports in rows
         }
+
     return maps
 
 
 def test_the_package_map_is_the_edge_tables() -> None:
-    """Every row of both tables is on the page with the same imports, and the page has no other row."""
+    """The page lists every row of both tables with its imports, and no other."""
     assert _maps() == {
         "among BetterHuman's units": ALLOWED,
         "into BetterRobot": BR_ALLOWED,

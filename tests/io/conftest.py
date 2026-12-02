@@ -8,9 +8,10 @@ import pytest
 
 @pytest.fixture
 def mhr_data() -> dict[str, np.ndarray]:
-    """Return a small format-v2 MHR archive mapping with every field the reader reads."""
+    """Return a small format-v2 MHR archive with every field the reader reads."""
     vertex_count = 4
     face_count = 2
+
     return {
         "format": np.asarray("better_human.mhr"),
         "format_version": np.asarray(2, dtype=np.int64),

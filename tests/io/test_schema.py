@@ -1,3 +1,5 @@
+"""The archive schemas: required fields, symbolic shapes and dtypes."""
+
 from __future__ import annotations
 
 
@@ -8,8 +10,10 @@ from better_human.io.schema import MHR_SCHEMA, SMPL_SCHEMA, validate
 
 
 def _valid_smpl_data() -> dict[str, np.ndarray]:
+    """Return a small valid SMPL archive of zeros."""
     vertex_count = 4
     joint_count = 3
+
     return {
         "v_template": np.zeros((vertex_count, 3), dtype=np.float64),
         "shapedirs": np.zeros((vertex_count, 3, 10), dtype=np.float64),
@@ -26,6 +30,7 @@ def _valid_smpl_data() -> dict[str, np.ndarray]:
 def test_valid_schema_uses_required_subset_semantics() -> None:
     data = _valid_smpl_data()
     data["vendor_metadata"] = np.array([1], dtype=np.int32)
+
     validate(data, SMPL_SCHEMA, source="synthetic.npz")
 
 
@@ -88,7 +93,8 @@ def test_mhr_schema_binds_vertex_count_across_geometry_fields(
         validate(mhr_data, MHR_SCHEMA, source="mhr_lod6.npz")
 
 
-# Each case mutates one key of a fresh fixture (the old sequential test restored the previous key first).
+# Each case mutates one key of a fresh fixture, so no case relies on another to restore
+# its key.
 @pytest.mark.parametrize(
     ("key", "bad_value", "source", "match"),
     [
@@ -130,5 +136,6 @@ def test_mhr_schema_rejects(
     match: str,
 ) -> None:
     mhr_data[key] = bad_value
+
     with pytest.raises(ValueError, match=match):
         validate(mhr_data, MHR_SCHEMA, source=source)
