@@ -43,7 +43,7 @@ error = (subject.forward(result.x["q"]).joint_translations - targets).norm(dim=-
 print(f"largest joint error: {float(error.max()):.1e} m")
 ```
 ```output
-largest joint error: 1.1e-07 m
+largest joint error: 8.9e-08 m
 ```
 
 ## Fit shape and pose to markers
@@ -66,7 +66,7 @@ fit = human.bake(betas=result.x["betas"]).forward(result.x["q"]).points(markers)
 print(f"largest marker error: {float((fit - data).norm(dim=-1).max()):.1e} m")
 ```
 ```output
-largest marker error: 9.1e-08 m
+largest marker error: 9.4e-08 m
 ```
 
 `examples/03_ik_reach.py` runs a pose fit live in the viewer: drag a target and the wrist follows.
