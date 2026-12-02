@@ -1,10 +1,11 @@
 """Dump deterministic float64 SMPL+H goldens with upstream smplx 0.1.28.
 
-The SMPL+H file BetterHuman reads (AMASS's layout) ships no hand PCA, so its hand poses are per-joint axis-angles
-with no mean pose: the oracle runs with ``use_pca=False`` and ``flat_hand_mean=True``. smplx's ``SMPLH`` still reads
-``hands_components*`` and ``hands_mean*`` when it is built, so the dump hands it zeros, which those two options never
-use. smplx 0.1.28 reads at most 10 betas from a file with fewer than 300 shape columns (AMASS's has 16), so the grid
-draws 10.
+The SMPL+H file BetterHuman reads (AMASS's layout) ships no hand PCA, so its hand poses
+are per-joint axis-angles with no mean pose. The oracle therefore runs with
+`use_pca=False` and `flat_hand_mean=True`. smplx's `SMPLH` still reads
+`hands_components*` and `hands_mean*` when it is built, so the dump hands it zeros,
+which those two options never use. smplx 0.1.28 reads at most 10 betas from a file
+with fewer than 300 shape columns (AMASS's has 16), so the grid draws 10.
 """
 
 from __future__ import annotations
@@ -36,9 +37,10 @@ def _parse_args() -> argparse.Namespace:
 
 
 def _asset_sha256(directory: Path, names: tuple[str, ...]) -> str:
-    """Provenance ``asset_sha256``: sha256 of the ``sha256sum`` listing of the oracle's asset files, names sorted.
+    """Return the provenance `asset_sha256` of the oracle's asset files.
 
-    Shell equivalent: ``cd DIR && sha256sum NAMES | sha256sum``.
+    It is the sha256 of the `sha256sum` listing of the files, names sorted. Shell
+    equivalent: `cd DIR && sha256sum NAMES | sha256sum`.
     """
     lines = []
     for name in sorted(names):
@@ -47,12 +49,17 @@ def _asset_sha256(directory: Path, names: tuple[str, ...]) -> str:
             for block in iter(lambda: stream.read(1 << 24), b""):
                 digest.update(block)
         lines.append(f"{digest.hexdigest()}  {name}\n")
-    return hashlib.sha256("".join(lines).encode()).hexdigest()
+
+    listing = "".join(lines).encode()
+    return hashlib.sha256(listing).hexdigest()
 
 
 def _load_data_struct(model_path: Path) -> Struct:
+    """Load the archive as the data struct that smplx's `SMPLH` takes."""
     with np.load(model_path, allow_pickle=False) as archive:
         arrays = {name: archive[name] for name in archive.files}
+
+    # Zero hand PCA, which SMPLH reads when it is built and never uses here.
     for side in "lr":
         arrays[f"hands_components{side}"] = np.zeros((HAND_DIM, HAND_DIM))
         arrays[f"hands_mean{side}"] = np.zeros(HAND_DIM)
@@ -60,6 +67,7 @@ def _load_data_struct(model_path: Path) -> Struct:
 
 
 def _axis_angles(generator: torch.Generator, count: int) -> torch.Tensor:
+    """Draw (count, 3) axis-angles: random unit axes, angles uniform in [0, 1.5)."""
     directions = torch.randn(count, 3, generator=generator, dtype=torch.float64)
     directions = directions / directions.norm(dim=-1, keepdim=True)
     magnitudes = torch.rand(count, 1, generator=generator, dtype=torch.float64) * 1.5
@@ -75,7 +83,7 @@ def _case(
     right_hand_pose: torch.Tensor | None = None,
     transl: torch.Tensor | None = None,
 ) -> dict[str, torch.Tensor]:
-    """One case; an omitted field is zero."""
+    """Build one case, with zeros for each omitted field."""
     fields = {
         "betas": (betas, NUM_BETAS),
         "global_orient": (global_orient, 3),
@@ -91,14 +99,16 @@ def _case(
 
 
 def _case_grid() -> dict[str, dict[str, torch.Tensor]]:
+    """Build the named cases, each a dict of `SMPLH` keyword arguments."""
     generator = torch.Generator().manual_seed(SEED)
     cases = {"zero": _case()}
+
     for index in range(RANDOM_CASES):
         axes = _axis_angles(generator, 52)
+        drawn = torch.randn(NUM_BETAS, generator=generator, dtype=torch.float64)
+        betas = drawn.clamp(-2.0, 2.0)
         cases[f"random_{index:02d}"] = _case(
-            betas=torch.randn(
-                NUM_BETAS, generator=generator, dtype=torch.float64
-            ).clamp(-2.0, 2.0),
+            betas=betas,
             global_orient=axes[0],
             body_pose=axes[1:22].flatten(),
             left_hand_pose=axes[22:37].flatten(),
@@ -106,6 +116,7 @@ def _case_grid() -> dict[str, dict[str, torch.Tensor]]:
             transl=torch.randn(3, generator=generator, dtype=torch.float64) * 0.25,
         )
 
+    # One random pose of the body and hands under zero, +2 and -2 betas.
     pose = _axis_angles(generator, 51).flatten()
     body_pose, left_hand_pose, right_hand_pose = pose[:63], pose[63:108], pose[108:]
     for name, beta in (
@@ -119,8 +130,12 @@ def _case_grid() -> dict[str, dict[str, torch.Tensor]]:
             left_hand_pose=left_hand_pose,
             right_hand_pose=right_hand_pose,
         )
-    cases["left_hand"] = _case(left_hand_pose=_axis_angles(generator, 15).flatten())
-    cases["right_hand"] = _case(right_hand_pose=_axis_angles(generator, 15).flatten())
+
+    # Each hand posed alone, then a ramp of betas with a root rotation and translation.
+    left_hand = _axis_angles(generator, 15).flatten()
+    cases["left_hand"] = _case(left_hand_pose=left_hand)
+    right_hand = _axis_angles(generator, 15).flatten()
+    cases["right_hand"] = _case(right_hand_pose=right_hand)
     cases["root_wart"] = _case(
         betas=torch.linspace(-1.5, 1.5, NUM_BETAS, dtype=torch.float64),
         global_orient=torch.tensor([0.8, -0.6, 0.4], dtype=torch.float64),
@@ -133,6 +148,7 @@ def main() -> None:
     """Evaluate the fixed grid and write one compressed archive per case."""
     args = _parse_args()
     args.output_dir.mkdir(parents=True, exist_ok=True)
+
     data_struct = _load_data_struct(args.model_path)
     model = SMPLH(
         model_path=str(args.model_path),
@@ -148,7 +164,9 @@ def main() -> None:
         create_right_hand_pose=False,
         create_transl=False,
     )
+    # The goldens keep one joint per skin-weight column.
     joint_count = int(data_struct.weights.shape[-1])
+
     provenance = {
         "oracle": f"smplx=={importlib.metadata.version('smplx')}",
         "generator": "tools/parity/smplx/dump_smplh.py",
