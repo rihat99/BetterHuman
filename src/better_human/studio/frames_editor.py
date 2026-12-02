@@ -74,13 +74,15 @@ class FramesEditor:
             on_change=locked(self.select_frame),
         )
 
-        # Rename, re-parent or delete the active frame.
+        # Rename the active frame.
         with sidebar.section("Frames"):
             self.rename_text = gui.add_text("Name", initial_value="")
         on_rename = locked(
             lambda _=None: self.rename(self.active, self.rename_text.value)
         )
         sidebar.button("Frames", "Rename", on_click=on_rename)
+
+        # Re-parent or delete the active frame.
         joints = self._joints()
         on_joint = locked(lambda joint: self.set_joint(self.active, joint))
         self.joint_dropdown = sidebar.dropdown(
@@ -172,7 +174,7 @@ class FramesEditor:
         self.active = name
         self.refresh()
 
-        # Show the frame in the controls, the viewer and the status line.
+        # Show the frame in the controls.
         entry = self.session.frame_set[name]
         sidebar = self.studio.sidebar
         sidebar.set_value("Frames", "Frame", value=name)
@@ -183,6 +185,8 @@ class FramesEditor:
             else self.session.body.spec.joint_names[entry.joint]
         )
         sidebar.set_value("Frames", "Parent joint", value=joint)
+
+        # Mark its vertex, and report it on the status line.
         self.studio.layers.set_edit_vertices([entry.vertex])
         self.on_status(f"frame {name!r}: vertex {entry.vertex}, joint {joint}")
 
