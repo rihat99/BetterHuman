@@ -285,7 +285,7 @@ def _face_moments(centered: torch.Tensor, faces: torch.Tensor) -> torch.Tensor:
     gathered = centered.mT.gather(-1, corner_ids)
     corners = gathered.unflatten(-1, (3, faces.shape[0]))  # (B, 3, 3, F)
 
-    # Six times the signed volume, and the first moment, of each tetrahedron.
+    # v6, six times the signed volume of each tetrahedron, and v6 s.
     a, b, c = corners.split(1, dim=-2)
     volume6 = (a * torch.cross(b, c, dim=-3)).sum(dim=-3, keepdim=True)  # (B, 1, 1, F)
     first = volume6 * corners.sum(dim=-2, keepdim=True)  # (B, 3, 1, F)
