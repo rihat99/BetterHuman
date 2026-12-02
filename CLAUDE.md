@@ -18,6 +18,7 @@ uv run mkdocs build --strict                                     # the docs site
 uv run ruff check . && uv run ruff format --check .              # lint and format, under a second
 uv run python -m better_robot.testing.api_snapshot better_human tests/contract/public_api.json --check  # about 2.5 s
 uv run python benchmarks/run.py --counters-only                  # the counter gate, about 50 s
+uv run python benchmarks/run.py --device cuda --memory-only      # the CUDA memory gate, on a GPU, about 6 s
 node ../BetterRobot/tools/docs_screenshots.mjs temp/shots --repo .   # light and dark PNG of every page, about 5 min
 ```
 
@@ -59,6 +60,9 @@ tolerance, a counter threshold, a golden) changes only in a commit of its own th
   constants beside it in each test.
 - Counters: graph breaks, recompiles, operators and host syncs of the counter rows never exceed
   `benchmarks/thresholds/torch-2.13.0.json` (rule C-PERF-3, `tests/contract/test_compile_counters.py`, full tier).
+- CUDA memory: the peaks of the bake rows at 1, 64 and 1024 bodies, forward and with backward, never exceed
+  `benchmarks/thresholds/torch-2.13.0-cuda.json` by more than `MEMORY_MARGIN` (`benchmarks/run.py --memory-only`,
+  release tier).
 - Ratchets in `tests/contract/ratchets/` only shrink; the test that reads each one fails on a stale entry, so an
   entry leaves in the commit that fixes it. Open today: positional_parameters 12 (the public records' positional
   fields and `terms.baked_identity`'s `*groups`, both parked with the owner); the other four are empty.
