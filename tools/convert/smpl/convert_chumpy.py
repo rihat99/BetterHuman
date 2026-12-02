@@ -77,7 +77,7 @@ def ensure_chumpy_pickle_compatibility() -> None:
 
 
 def _install_chumpy_stub() -> None:
-    """Register a minimal `chumpy` package that unpickles `Ch` and `Select` arrays."""
+    """Register a minimal `chumpy` that unpickles `Ch` and `Select` arrays."""
 
     class Ch:
         """Stand-in for Chumpy's `Ch`: its pickled state, read as its `x` array."""
@@ -201,7 +201,10 @@ def convert_model(
 
 
 def _conversion_payload(raw: Mapping[str, Any], source: Path) -> dict[str, np.ndarray]:
-    """Gather the fields the SMPL loader reads, with a sparse `J_regressor` made dense."""
+    """Gather the fields that the SMPL loader reads.
+
+    A sparse `J_regressor` becomes dense.
+    """
     payload: dict[str, np.ndarray] = {}
     for field_name in SMPL_FIELDS:
         value = _required_value(raw, field_name, source)

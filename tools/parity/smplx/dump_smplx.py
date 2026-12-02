@@ -50,7 +50,7 @@ def _asset_sha256(directory: Path, names: tuple[str, ...]) -> str:
 def _axis_angles(
     generator: torch.Generator, count: int, maximum: float = 1.5
 ) -> torch.Tensor:
-    """Draw (count, 3) axis-angles: random unit axes, angles uniform in [0, maximum)."""
+    """Draw (count, 3) random axis-angles, angles uniform in [0, maximum)."""
     directions = torch.randn(count, 3, generator=generator, dtype=torch.float64)
     directions = directions / directions.norm(dim=-1, keepdim=True)
     magnitudes = (

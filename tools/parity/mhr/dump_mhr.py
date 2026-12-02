@@ -40,7 +40,7 @@ LOGGER = logging.getLogger(__name__)
 
 
 class _ParameterMetadata(NamedTuple):
-    """The metadata of MHR's 204 model parameters, from the converted LOD1 archive.
+    """The metadata of MHR's 204 model parameters, from the LOD1 archive.
 
     Attributes:
         names: (204,) parameter names.

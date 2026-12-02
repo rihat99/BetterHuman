@@ -67,7 +67,7 @@ def _load_data_struct(model_path: Path) -> Struct:
 
 
 def _axis_angles(generator: torch.Generator, count: int) -> torch.Tensor:
-    """Draw (count, 3) axis-angles: random unit axes, angles uniform in [0, 1.5)."""
+    """Draw (count, 3) random axis-angles, angles uniform in [0, 1.5)."""
     directions = torch.randn(count, 3, generator=generator, dtype=torch.float64)
     directions = directions / directions.norm(dim=-1, keepdim=True)
     magnitudes = torch.rand(count, 1, generator=generator, dtype=torch.float64) * 1.5

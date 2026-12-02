@@ -133,7 +133,10 @@ def _random_case(
     transl_sigma: float,
     apply_correctives: bool = True,
 ) -> _Case:
-    """Draw a case with normal identity, pose and translation of the given sigmas."""
+    """Draw a case with normally distributed identity, pose and translation.
+
+    Each of the three has its own sigma.
+    """
     generator = np.random.default_rng(seed)
     identity = identity_sigma * generator.standard_normal(SHAPE_COUNT)
     poses = pose_sigma * generator.standard_normal((POSE_JOINT_COUNT, 3))

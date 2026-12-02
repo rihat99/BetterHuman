@@ -18,7 +18,8 @@ and its masses are those of a random mesh, not of a body.
 Every zip entry carries one fixed timestamp, so a seed always writes the same bytes
 with the same numpy and zlib::
 
-    uv run --project tools/parity/smplx python tools/parity/smplx/make_random_archive.py smplx \\
+    uv run --project tools/parity/smplx \\
+        python tools/parity/smplx/make_random_archive.py smplx \\
         tests/support/random_weights/smplx_random.npz
 """
 

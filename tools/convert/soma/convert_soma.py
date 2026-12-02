@@ -56,7 +56,10 @@ def _parse_args() -> argparse.Namespace:
 
 
 def _as_numpy(value: Any) -> np.ndarray:
-    """Return a tensor or an array-like as a NumPy array, detached and on the CPU."""
+    """Convert a tensor or an array-like into a NumPy array on the CPU.
+
+    A tensor is detached first.
+    """
     if hasattr(value, "detach"):
         value = value.detach().cpu()
     return np.asarray(value)
@@ -140,7 +143,7 @@ def _compact_skin(dense_weights: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
 
 
 def _shape_data(neutral: Any) -> dict[str, np.ndarray]:
-    """Return the PCA mean and a basis pre-scaled by sqrt(eigenvalue), in metres.
+    """Return the PCA mean and a sqrt(eigenvalue)-scaled basis, in metres.
 
     With the scaled basis, a coefficient equals upstream identity_coeffs.
     """

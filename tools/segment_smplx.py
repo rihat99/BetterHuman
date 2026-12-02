@@ -107,7 +107,7 @@ def _minimum_cut(
     pairs: np.ndarray,
     costs: np.ndarray,
 ) -> np.ndarray:
-    """Split a region of faces along the cheapest seam between two sets of seeds.
+    """Split a region of faces along the cheapest seam between two seed sets.
 
     Args:
         region: (F,) bool, the faces being split.
@@ -307,7 +307,7 @@ def mouth_faces(vertices: np.ndarray, faces: np.ndarray) -> np.ndarray:
 def closed_parts(
     faces: np.ndarray, labels: np.ndarray, parents: tuple[int, ...], num_vertices: int
 ) -> dict[int, np.ndarray]:
-    """Close each part of a surface without openings with caps fanned to joints.
+    """Close each part of a closed surface with caps fanned to joints.
 
     A part's open edge is fanned to the child joint of the two parts it separates, so
     both parts hold the same cap triangle.

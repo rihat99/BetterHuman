@@ -130,7 +130,7 @@ def _read_exact(stream: BinaryIO, size: int) -> bytes:
 
 
 def _read_fbx_property(stream: BinaryIO) -> Any:
-    """Read one FBX property: a scalar, a string or bytes, or None for a skipped array.
+    """Read one FBX property, or skip an array property and return None.
 
     Raises:
         ValueError: An unknown property type, or the end of the file.
@@ -184,7 +184,7 @@ def _read_fbx_node_header(
 def _read_fbx_properties70(
     stream: BinaryIO, version: int, end_offset: int
 ) -> dict[str, int | float]:
-    """Read the global settings of `FBX_GLOBAL_PROPERTIES` from a Properties70 node.
+    """Read the settings named in `FBX_GLOBAL_PROPERTIES` from Properties70.
 
     Each setting is a P record whose first property is its name and whose last
     property is its value.
@@ -264,7 +264,10 @@ def _signed_axis(axis: int, sign: int) -> str:
 
 
 def _as_numpy(value: Any) -> np.ndarray:
-    """Return a tensor or an array-like as a NumPy array, detached and on the CPU."""
+    """Convert a tensor or an array-like into a NumPy array on the CPU.
+
+    A tensor is detached first.
+    """
     if hasattr(value, "detach"):
         value = value.detach().cpu()
     return np.asarray(value)
@@ -411,7 +414,7 @@ def _encode_limits(
     parameter_index: dict[str, int],
     limits: list[tuple[str, float, float, float]],
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
-    """Encode the parameter limits as bounds per parameter and a weight per limit.
+    """Encode the limits as bounds per parameter and a weight per limit.
 
     Returns:
         (P,) lower and (P,) upper bounds, infinite for a parameter without a limit,
@@ -752,7 +755,7 @@ def _sparse_parameter_transform_data(
 
 
 def _static_signature(data: dict[str, np.ndarray]) -> tuple[np.ndarray, ...]:
-    """Return the skeleton and parameter-transform arrays that every LOD shares."""
+    """Return the skeleton and parameter-transform arrays all LODs share."""
     return tuple(
         data[name]
         for name in (
@@ -838,7 +841,7 @@ def _skeleton_data(character: Any) -> dict[str, np.ndarray]:
 def _parameter_transform_data(
     raw_character: Any, character: Any, model_path: Path
 ) -> dict[str, np.ndarray]:
-    """Read the parameter transform and the model file's sections, and check them.
+    """Read and check the parameter transform and the model file's sections.
 
     Raises:
         ValueError: The transform or a section differs from MHR's or from
@@ -894,7 +897,7 @@ def _parameter_transform_data(
 
 
 def _mesh_data(character: Any, lod: int) -> dict[str, np.ndarray]:
-    """Read the template mesh, skin weights and blend shapes of a LOD, in metres.
+    """Read a LOD's template mesh, skin weights and blend shapes, in metres.
 
     Raises:
         ValueError: The mesh, skinning or blend shapes differ from what the archive
@@ -1087,7 +1090,9 @@ def _bind_and_convention_data(character: Any, fbx_path: Path) -> dict[str, np.nd
 
 
 def _validate_segmentation_skinning(data: dict[str, np.ndarray]) -> None:
-    """Check the 20 segmentation groups, and that none of zero_weight skins a vertex.
+    """Check the 20 segmentation groups and the zero_weight group's skinning.
+
+    No joint of the zero_weight group may carry a positive skin weight.
 
     Raises:
         ValueError: Another group count, or a positive skin weight on a joint of the
