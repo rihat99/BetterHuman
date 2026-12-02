@@ -1,9 +1,9 @@
-"""The studio's files under its data root: segmentations, poses and frame sets.
+"""The studio's files: segmentations, poses and frame sets.
 
-Segmentations and poses have versioned JSON formats. A segmentation file (format
-`better_human.studio.segmentation`, version 1, spec
-`docs/reference/formats/studio_segmentation.md`) maps each part name to its vertex ids.
-A pose file (format `better_human.studio.pose`, version 1, spec
+The files live under the studio's data root. Segmentations and poses have versioned
+JSON formats. A segmentation file (format `better_human.studio.segmentation`, version
+1, spec `docs/reference/formats/studio_segmentation.md`) maps each part name to its
+vertex ids. A pose file (format `better_human.studio.pose`, version 1, spec
 `docs/reference/formats/studio_pose.md`) holds a configuration `q` with the names of
 the model joints it follows. Frame sets are in `better_human.io`'s format. The readers
 check the format and the shape of each entry, and `check_vertex_ids` range-checks
@@ -128,6 +128,7 @@ def saved_path(directory: Path, name: str) -> Path:
             f"the name {name!r} is not one file name; type a name without '/', "
             "'\\' or '..'"
         )
+
     return directory / f"{name}.json"
 
 
@@ -324,6 +325,7 @@ def _parts(data: Any, *, source: str) -> dict[str, list[int]]:
             f"{source}: names no format and is not a version-0 segmentation "
             f"({{part name: vertex ids}}); {_FIX}"
         )
+
     parts = upgrade(data, format=SEGMENTATION_FORMAT, source=source).get("parts")
     return _parts_of(parts, source=source, fix=f"; {_FIX}")
 
@@ -338,6 +340,7 @@ def _parts_of(parts: Any, *, source: str, fix: str) -> dict[str, list[int]]:
             f"{source}: 'parts' must map each part name to its vertex ids, got "
             f"{parts!r}{fix}"
         )
+
     for name, ids in parts.items():
         if (
             not isinstance(ids, list)
