@@ -375,18 +375,21 @@ def _axis_angle(quaternion: torch.Tensor) -> torch.Tensor:
     quaternion = so3.normalize(quaternion)
     vector = quaternion[..., :3]
     scalar = quaternion[..., 3:4]
-    # The squared norm, not the norm, so that every derivative is finite at a zero vector; both singular branches
-    # divide by one, so no unselected entry overflows and passes 0 * inf through torch.where.
+    # The squared norm, not the norm, so that every derivative is finite at a zero vector.
     sin_half_squared = vector.square().sum(dim=-1, keepdim=True)
-    singular = sin_half_squared < 1e-14
-    positive_singularity = singular & (scalar >= 0)
-    safe_sin_half = torch.where(singular, torch.ones_like(sin_half_squared), sin_half_squared).sqrt()
+    # The series takes over below a squared half-angle sine s^2 of 2e-4 (float64: 1e-8), where its first dropped term
+    # in the second derivative (about 3 s^3) meets the closed form's rounding there (about eps / s).
+    series_cutoff = 1e-8 if quaternion.dtype == torch.float64 else 2e-4
+    positive_singularity = (sin_half_squared < series_cutoff) & (scalar >= 0)
+    # The closed form is selected only above 1e-14, so the clamp changes no selected entry; below, it keeps the
+    # unselected entries' derivatives finite, so none passes 0 * inf through torch.where.
+    safe_sin_half = sin_half_squared.clamp(min=1e-14).sqrt()
     angle = 2.0 * torch.atan2(safe_sin_half, scalar)
     full_factor = angle / safe_sin_half
     taylor_factor = 2.0 + sin_half_squared / 3.0  # 2 asin(s) / s = 2 + s^2 / 3 + O(s^4)
     axis_angle = torch.where(positive_singularity, taylor_factor, full_factor) * vector
 
-    negative_singularity = singular & (scalar < 0)
+    negative_singularity = (sin_half_squared < 1e-14) & (scalar < 0)
     # Built without an item assignment: on CUDA, `fallback[..., 0] = x` fills through a host read of x.
     fallback = torch.nn.functional.pad(torch.full_like(scalar, 2.0 * torch.pi), (0, 2))
     return torch.where(negative_singularity.expand_as(axis_angle), fallback, axis_angle)

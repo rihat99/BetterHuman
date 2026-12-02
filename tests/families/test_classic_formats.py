@@ -308,6 +308,36 @@ def test_smpl_family_axis_angle_derivatives_are_finite_at_both_singularities(tmp
     assert torch.isfinite(q.grad).all()
 
 
+#: Angles of the rotation path below, from the series' range through pi to 5 rad (a negative quaternion scalar).
+PATH_ANGLES = (0.0, 1e-7, 1e-5, 1e-4, 1e-3, 1e-2, 0.1, 1.0, 2.0, torch.pi - 1e-3, torch.pi + 1e-3, 5.0)
+#: dtype -> absolute tolerance of the value, the first and the second derivative along the path.
+PATH_ATOLS = {F32: (1e-6, 1e-6, 4e-6), F64: (1e-14, 1e-14, 1e-12)}
+
+
+@pytest.mark.parametrize("angle", PATH_ANGLES)
+@pytest.mark.parametrize("dtype", [F32, F64])
+def test_smpl_family_axis_angle_derivatives_hold_float_accuracy_along_a_rotation(
+    tmp_path: Path, dtype: torch.dtype, angle: float
+) -> None:
+    """``to_classic`` of the root quaternion ``(sin(t/2) a, cos(t/2))`` is ``t a`` for ``t`` in ``[0, 2 pi)``, so its
+    first and second derivatives in ``t`` are ``a`` and 0 (worked by hand), within ``PATH_ATOLS``. A series cutoff of
+    1e-14 on the squared half-angle sine, for both dtypes, left the closed form's rounding in the second derivative:
+    4.8e-3 at ``t = 1e-5`` in float32, 1.8e-11 in float64."""
+    identity = bh.HumanModel.from_spec(flame_spec(tmp_path, dtype=dtype), density=None).bake()
+    neutral = identity.model.q_neutral
+    axis = torch.tensor([0.36, -0.48, 0.80], dtype=dtype)
+    t = torch.tensor(angle, dtype=dtype, requires_grad=True)
+    root = torch.cat((torch.sin(t / 2) * axis, torch.cos(t / 2)[None]))
+    value = bh.to_classic(identity, torch.cat((neutral[:3], root, neutral[7:]))).global_orient
+    first = torch.stack([torch.autograd.grad(component, t, create_graph=True)[0] for component in value])
+    second = torch.stack([torch.autograd.grad(component, t, retain_graph=True)[0] for component in first])
+    expected = axis.double()
+    value_atol, first_atol, second_atol = PATH_ATOLS[dtype]
+    torch.testing.assert_close(value.double(), t.item() * expected, rtol=0, atol=value_atol)
+    torch.testing.assert_close(first.double(), expected, rtol=0, atol=first_atol)
+    torch.testing.assert_close(second.double(), torch.zeros_like(expected), rtol=0, atol=second_atol)
+
+
 def test_misused_arguments_raise_library_errors(tmp_path: Path) -> None:
     """Principle 2.7: batches that do not broadcast raise ``ShapeError`` naming them, and the other function's first
     argument raises ``ArgumentError``, instead of torch's ``RuntimeError`` or an ``AttributeError``."""
