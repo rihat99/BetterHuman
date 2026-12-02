@@ -1,9 +1,11 @@
-"""Every family's classic parameters (``*Classic``) and their formats.
+"""Every family's classic parameters (`*Classic`) and their formats.
 
-``SMPLFamilyFormat`` is one data-driven format for SMPL, SMPL-H, SMPL-X, MANO and FLAME; ``MHRFormat`` and
-``SOMAFormat`` map the MHR and SOMA reference inputs. Convert with ``better_human.from_classic(human, classic)`` and
-``better_human.to_classic(identity, q, streams=...)``. Every field is keyword-only and optional: an omitted field is
-zero. The expression of SMPL-X, FLAME and MHR is a stream group, not shape state.
+`SMPLFamilyFormat` is one data-driven format for SMPL, SMPL-H, SMPL-X, MANO and
+FLAME. `MHRFormat` and `SOMAFormat` map the MHR and SOMA reference inputs. Convert
+with `better_human.from_classic(human, classic)` and
+`better_human.to_classic(identity, q, streams=...)`. Every field is keyword-only and
+optional, and an omitted field is zero. The expression of SMPL-X, FLAME and MHR is a
+stream group, not shape state.
 """
 
 from __future__ import annotations
@@ -26,11 +28,17 @@ if TYPE_CHECKING:
     from better_human.core.spec import FamilySpec
 
 _MHR_PARAMETER_COUNT = 204
-_SOMA_POSE_JOINT_COUNT = 77  # public joints after the virtual Root, Hips first
+
+# The public joints after the virtual Root, Hips first.
+_SOMA_POSE_JOINT_COUNT = 77
 
 
 def _classic_repr(record: object) -> str:
-    """One line: the record's type, how many of its fields are given, and the dtype and device of the first."""
+    """Return a one-line repr of a classic record.
+
+    It holds the record's type, how many of its fields are given, and the dtype and
+    device of the first given field.
+    """
     values = [getattr(record, item.name) for item in fields(record)]
     given = [value for value in values if value is not None]
     head = f"{type(record).__name__}(given={len(given)}/{len(values)}"
@@ -44,12 +52,21 @@ def _classic_repr(record: object) -> str:
 @final
 @dataclass(frozen=True, eq=False, kw_only=True)
 class SMPLClassic:
-    """Classic SMPL parameters (the smplx package's ``SMPL`` inputs) with arbitrary leading batch dimensions."""
+    """Classic SMPL parameters, the smplx package's `SMPL` inputs.
 
-    betas: torch.Tensor | None = None  #: ``(..., num_betas)``
-    global_orient: torch.Tensor | None = None  #: ``(..., 3)``
-    body_pose: torch.Tensor | None = None  #: ``(..., 69)``
-    transl: torch.Tensor | None = None  #: ``(..., 3)``
+    Every field has arbitrary leading batch dimensions.
+
+    Attributes:
+        betas: (..., num_betas) shape coefficients.
+        global_orient: (..., 3) root axis-angle.
+        body_pose: (..., 69) axis-angles of the body joints.
+        transl: (..., 3) root translation.
+    """
+
+    betas: torch.Tensor | None = None
+    global_orient: torch.Tensor | None = None
+    body_pose: torch.Tensor | None = None
+    transl: torch.Tensor | None = None
 
     __repr__ = _classic_repr
 
@@ -57,14 +74,25 @@ class SMPLClassic:
 @final
 @dataclass(frozen=True, eq=False, kw_only=True)
 class SMPLHClassic:
-    """Classic SMPL+H parameters; hand poses are full axis-angle blocks (the file ships no hand PCA)."""
+    """Classic SMPL+H parameters.
 
-    betas: torch.Tensor | None = None  #: ``(..., num_betas)``
-    global_orient: torch.Tensor | None = None  #: ``(..., 3)``
-    body_pose: torch.Tensor | None = None  #: ``(..., 63)``
-    left_hand_pose: torch.Tensor | None = None  #: ``(..., 45)``
-    right_hand_pose: torch.Tensor | None = None  #: ``(..., 45)``
-    transl: torch.Tensor | None = None  #: ``(..., 3)``
+    The hand poses are full axis-angle blocks, because the file ships no hand PCA.
+
+    Attributes:
+        betas: (..., num_betas) shape coefficients.
+        global_orient: (..., 3) root axis-angle.
+        body_pose: (..., 63) axis-angles of the body joints.
+        left_hand_pose: (..., 45) axis-angles of the left hand joints.
+        right_hand_pose: (..., 45) axis-angles of the right hand joints.
+        transl: (..., 3) root translation.
+    """
+
+    betas: torch.Tensor | None = None
+    global_orient: torch.Tensor | None = None
+    body_pose: torch.Tensor | None = None
+    left_hand_pose: torch.Tensor | None = None
+    right_hand_pose: torch.Tensor | None = None
+    transl: torch.Tensor | None = None
 
     __repr__ = _classic_repr
 
@@ -72,22 +100,35 @@ class SMPLHClassic:
 @final
 @dataclass(frozen=True, eq=False, kw_only=True)
 class SMPLXClassic:
-    """Classic SMPL-X parameters; the hand PCA width is the model's (``families.smplx(..., num_pca_comps=)``)."""
+    """Classic SMPL-X parameters.
 
-    betas: torch.Tensor | None = None  #: ``(..., num_betas)``
-    global_orient: torch.Tensor | None = None  #: ``(..., 3)``
-    body_pose: torch.Tensor | None = None  #: ``(..., 63)``
-    jaw_pose: torch.Tensor | None = None  #: ``(..., 3)``
-    leye_pose: torch.Tensor | None = None  #: ``(..., 3)``
-    reye_pose: torch.Tensor | None = None  #: ``(..., 3)``
-    left_hand_pose: torch.Tensor | None = (
-        None  #: ``(..., 45)``, or ``(..., num_pca_comps)``
-    )
-    right_hand_pose: torch.Tensor | None = (
-        None  #: ``(..., 45)``, or ``(..., num_pca_comps)``
-    )
-    expression: torch.Tensor | None = None  #: ``(..., num_expression)``
-    transl: torch.Tensor | None = None  #: ``(..., 3)``
+    The hand PCA width is the model's, `families.smplx(..., num_pca_comps=)`.
+
+    Attributes:
+        betas: (..., num_betas) shape coefficients.
+        global_orient: (..., 3) root axis-angle.
+        body_pose: (..., 63) axis-angles of the body joints.
+        jaw_pose: (..., 3) jaw axis-angle.
+        leye_pose: (..., 3) left eye axis-angle.
+        reye_pose: (..., 3) right eye axis-angle.
+        left_hand_pose: (..., 45) axis-angles, or (..., num_pca_comps) PCA
+            coefficients, of the left hand.
+        right_hand_pose: (..., 45) axis-angles, or (..., num_pca_comps) PCA
+            coefficients, of the right hand.
+        expression: (..., num_expression) expression coefficients.
+        transl: (..., 3) root translation.
+    """
+
+    betas: torch.Tensor | None = None
+    global_orient: torch.Tensor | None = None
+    body_pose: torch.Tensor | None = None
+    jaw_pose: torch.Tensor | None = None
+    leye_pose: torch.Tensor | None = None
+    reye_pose: torch.Tensor | None = None
+    left_hand_pose: torch.Tensor | None = None
+    right_hand_pose: torch.Tensor | None = None
+    expression: torch.Tensor | None = None
+    transl: torch.Tensor | None = None
 
     __repr__ = _classic_repr
 
@@ -95,12 +136,21 @@ class SMPLXClassic:
 @final
 @dataclass(frozen=True, eq=False, kw_only=True)
 class MANOClassic:
-    """Classic MANO parameters; the hand PCA width is the model's (``families.mano(..., num_pca_comps=)``)."""
+    """Classic MANO parameters.
 
-    betas: torch.Tensor | None = None  #: ``(..., num_betas)``
-    global_orient: torch.Tensor | None = None  #: ``(..., 3)``
-    hand_pose: torch.Tensor | None = None  #: ``(..., 45)``, or ``(..., num_pca_comps)``
-    transl: torch.Tensor | None = None  #: ``(..., 3)``
+    The hand PCA width is the model's, `families.mano(..., num_pca_comps=)`.
+
+    Attributes:
+        betas: (..., num_betas) shape coefficients.
+        global_orient: (..., 3) root axis-angle.
+        hand_pose: (..., 45) axis-angles, or (..., num_pca_comps) PCA coefficients.
+        transl: (..., 3) root translation.
+    """
+
+    betas: torch.Tensor | None = None
+    global_orient: torch.Tensor | None = None
+    hand_pose: torch.Tensor | None = None
+    transl: torch.Tensor | None = None
 
     __repr__ = _classic_repr
 
@@ -108,16 +158,29 @@ class MANOClassic:
 @final
 @dataclass(frozen=True, eq=False, kw_only=True)
 class FLAMEClassic:
-    """Classic FLAME parameters (neck, jaw and eye axis-angles, the expression stream)."""
+    """Classic FLAME parameters.
 
-    betas: torch.Tensor | None = None  #: ``(..., num_betas)``
-    global_orient: torch.Tensor | None = None  #: ``(..., 3)``
-    neck_pose: torch.Tensor | None = None  #: ``(..., 3)``
-    jaw_pose: torch.Tensor | None = None  #: ``(..., 3)``
-    leye_pose: torch.Tensor | None = None  #: ``(..., 3)``
-    reye_pose: torch.Tensor | None = None  #: ``(..., 3)``
-    expression: torch.Tensor | None = None  #: ``(..., num_expression)``
-    transl: torch.Tensor | None = None  #: ``(..., 3)``
+    They hold the neck, jaw and eye axis-angles and the expression stream.
+
+    Attributes:
+        betas: (..., num_betas) shape coefficients.
+        global_orient: (..., 3) root axis-angle.
+        neck_pose: (..., 3) neck axis-angle.
+        jaw_pose: (..., 3) jaw axis-angle.
+        leye_pose: (..., 3) left eye axis-angle.
+        reye_pose: (..., 3) right eye axis-angle.
+        expression: (..., num_expression) expression coefficients.
+        transl: (..., 3) root translation.
+    """
+
+    betas: torch.Tensor | None = None
+    global_orient: torch.Tensor | None = None
+    neck_pose: torch.Tensor | None = None
+    jaw_pose: torch.Tensor | None = None
+    leye_pose: torch.Tensor | None = None
+    reye_pose: torch.Tensor | None = None
+    expression: torch.Tensor | None = None
+    transl: torch.Tensor | None = None
 
     __repr__ = _classic_repr
 
@@ -125,13 +188,17 @@ class FLAMEClassic:
 @final
 @dataclass(frozen=True, eq=False, kw_only=True)
 class MHRClassic:
-    """The MHR reference inputs."""
+    """The MHR reference inputs.
 
-    identity_coeffs: torch.Tensor | None = None  #: ``(..., 45)``
-    model_parameters: torch.Tensor | None = (
-        None  #: ``(..., 204)``: root, pose and proportion parameters
-    )
-    expression: torch.Tensor | None = None  #: ``(..., 72)``
+    Attributes:
+        identity_coeffs: (..., 45) identity coefficients.
+        model_parameters: (..., 204) root, pose and proportion parameters.
+        expression: (..., 72) expression coefficients.
+    """
+
+    identity_coeffs: torch.Tensor | None = None
+    model_parameters: torch.Tensor | None = None
+    expression: torch.Tensor | None = None
 
     __repr__ = _classic_repr
 
@@ -139,14 +206,18 @@ class MHRClassic:
 @final
 @dataclass(frozen=True, eq=False, kw_only=True)
 class SOMAClassic:
-    """The upstream ``SOMALayer`` inputs."""
+    """The upstream `SOMALayer` inputs.
 
-    identity_coeffs: torch.Tensor | None = None  #: ``(..., 128)``
-    #: ``(..., 77, 3)`` axis-angle per public joint relative to its T-pose orientation, ``Hips`` first.
+    Attributes:
+        identity_coeffs: (..., 128) identity coefficients.
+        poses: (..., 77, 3) axis-angle of each public joint relative to its T-pose
+            orientation, `Hips` first.
+        transl: (..., 3) world position of the `Hips` joint, in metres.
+    """
+
+    identity_coeffs: torch.Tensor | None = None
     poses: torch.Tensor | None = None
-    transl: torch.Tensor | None = (
-        None  #: ``(..., 3)`` world position of the ``Hips`` joint in metres
-    )
+    transl: torch.Tensor | None = None
 
     __repr__ = _classic_repr
 
@@ -154,17 +225,26 @@ class SOMAClassic:
 @final
 @dataclass(frozen=True, eq=False)
 class SMPLFamilyFormat(ClassicFormat):
-    """The SMPL family's classic parameters as data (SMPL, SMPL-H, SMPL-X, MANO, FLAME).
+    """The SMPL family's classic parameters as data.
 
-    Identity and stream fields are named like the spec's groups (``betas``, ``expression``); ``global_orient`` and
-    ``transl`` place the root, which pivots about the pelvis (``transl + root_offset``). ``pose_fields`` maps every
-    axis-angle field ``(..., 3 n)`` to its ``n`` native joints, fields in native joint order after the root. A hand
-    field in ``hand_components`` holds ``(..., C)`` coefficients of its ``(C, 3 n)`` PCA basis instead, and
-    ``hand_means[field] (3 n,)`` is added to its axis-angles; both are fixed at load (``num_pca_comps``,
-    ``flat_hand_mean``). A joint the model was loaded without reads zero in its field, before the hand mean; a PCA
-    field cannot lose some of its joints (``field_shapes`` raises :class:`~better_robot.exceptions.ArgumentError`, and
-    so does ``families.drop_joints``). Axis-angles keep their angle in ``[0, 2 pi]``: a rotation by more than ``pi``
-    comes back as given, not as its principal equivalent.
+    One format serves SMPL, SMPL-H, SMPL-X, MANO and FLAME. Identity and stream fields
+    are named like the spec's groups (`betas`, `expression`). `global_orient` and
+    `transl` place the root, which pivots about the pelvis (`transl + root_offset`).
+
+    A hand field in `hand_components` holds (..., C) coefficients of its (C, 3 n) PCA
+    basis instead of axis-angles, and `hand_means[field]` (3 n,) is added to its
+    axis-angles. Both are fixed at load (`num_pca_comps`, `flat_hand_mean`). A joint
+    the model was loaded without reads zero in its field, before the hand mean. A PCA
+    field cannot lose some of its joints: `field_shapes` raises `ArgumentError`, and
+    so does `families.drop_joints`. Axis-angles keep their angle in [0, 2 pi], so a
+    rotation by more than pi comes back as given, not as its principal equivalent.
+
+    Attributes:
+        classic_type: The classic record type, such as `SMPLXClassic`.
+        pose_fields: Maps every axis-angle field (..., 3 n) to its n native joints,
+            with the fields in native joint order after the root.
+        hand_means: (3 n,) mean axis-angles of each hand field.
+        hand_components: (C, 3 n) PCA basis of each hand field.
     """
 
     classic_type: type
@@ -180,9 +260,13 @@ class SMPLFamilyFormat(ClassicFormat):
         components = {
             name: basis.shape[0] for name, basis in self.hand_components.items()
         }
-        return f"SMPLFamilyFormat({self.classic_type.__name__}, hand_components={components})"
+        return (
+            f"SMPLFamilyFormat({self.classic_type.__name__}, "
+            f"hand_components={components})"
+        )
 
     def field_shapes(self, spec: FamilySpec) -> dict[str, tuple[int, ...]]:
+        # A field whose joints were all dropped has no shape.
         shapes = {"global_orient": (3,), "transl": (3,)}
         shapes.update(
             {
@@ -193,6 +277,7 @@ class SMPLFamilyFormat(ClassicFormat):
                 )
             }
         )
+
         for name, joints in self.pose_fields.items():
             dropped = [joint for joint in joints if joint not in spec.joint_names]
             if len(dropped) == len(joints):
@@ -201,10 +286,14 @@ class SMPLFamilyFormat(ClassicFormat):
             if components is None:
                 shapes[name] = (3 * len(joints),)
                 continue
-            if dropped:  # a PCA coefficient moves every joint of the hand, so none can be left out
+
+            # A PCA coefficient moves every joint of the hand, so none can be left out.
+            if dropped:
                 raise ArgumentError(
-                    f"{name} holds {components.shape[0]} hand PCA coefficients, which move every joint of the hand, so "
-                    f"{dropped} cannot be left out; load the model with num_pca_comps=None (full axis-angle hands) "
+                    f"{name} holds {components.shape[0]} hand PCA coefficients, "
+                    "which move every joint of the hand, so "
+                    f"{dropped} cannot be left out; "
+                    "load the model with num_pca_comps=None (full axis-angle hands) "
                     "to drop single hand joints"
                 )
             shapes[name] = (components.shape[0],)
@@ -213,6 +302,7 @@ class SMPLFamilyFormat(ClassicFormat):
     def from_fields(
         self, human: HumanModel, fields: Mapping[str, torch.Tensor], *, mass: bool
     ) -> tuple[Identity, torch.Tensor, dict[str, torch.Tensor]]:
+        # Bake the identity, and broadcast the streams to the batch of all fields.
         spec = human.spec
         identity = human.bake(
             mass=mass, **{name: fields[name] for name in spec.identity_bases}
@@ -222,13 +312,16 @@ class SMPLFamilyFormat(ClassicFormat):
             name: fields[name].expand(*batch, width)
             for name, width in spec.stream_groups.items()
         }
+
+        # The axis-angles of every joint of the pose fields.
         axes = []
         for name, joints in self.pose_fields.items():
-            if (
-                name not in fields
-            ):  # every joint of the field was dropped: no pose, no hand mean
+            # Every joint of the field was dropped: no pose, no hand mean.
+            if name not in fields:
                 axes.append(identity.root_offset.new_zeros((*batch, len(joints), 3)))
                 continue
+
+            # Broadcast the field, and turn PCA coefficients into axis-angles.
             value = fields[name].expand(*batch, fields[name].shape[-1])
             if name in self.hand_components:
                 value = value @ self.hand_components[name]
@@ -237,17 +330,22 @@ class SMPLFamilyFormat(ClassicFormat):
                 for index, joint in enumerate(joints)
                 if joint not in spec.joint_names
             ]
-            # checked before the hand mean: a dropped joint reads zero in the classic, like to_classic writes it
+
+            # Checked before the hand mean: a dropped joint reads zero in the classic,
+            # like to_classic writes it.
             if dropped and bool(
                 value.unflatten(-1, (len(joints), 3))[..., dropped, :].any()
             ):
                 raise ArgumentError(
-                    f"from_classic: {name} sets {[joints[index] for index in dropped]}, which this model was loaded "
-                    "without (drop_joints); leave them zero"
+                    f"from_classic: {name} sets "
+                    f"{[joints[index] for index in dropped]}, "
+                    "which this model was loaded without (drop_joints); leave them zero"
                 )
             if name in self.hand_means:
                 value = value + self.hand_means[name]
             axes.append(value.unflatten(-1, (len(joints), 3)))
+
+        # Keep the model's joints, and place the root about the pelvis.
         reduced = torch.cat(axes, dim=-2).index_select(-2, spec.file_joint_ids[1:] - 1)
         pelvis = _pelvis(identity, streams).expand(*batch, 3)
         root = torch.cat(
@@ -270,6 +368,7 @@ class SMPLFamilyFormat(ClassicFormat):
         *,
         streams: Mapping[str, torch.Tensor],
     ) -> dict[str, torch.Tensor | None]:
+        # The root and the identity and stream groups.
         spec = identity.human.spec
         batch = q.shape[:-1]
         fields: dict[str, torch.Tensor | None] = {
@@ -281,37 +380,45 @@ class SMPLFamilyFormat(ClassicFormat):
             },
             **streams,
         }
+
+        # The axis-angles of every joint of the pose fields, zero at a dropped joint.
         num_axes = sum(len(joints) for joints in self.pose_fields.values())
         reduced = _axis_angle(q[..., 7:].unflatten(-1, (-1, 4)))
         axes = q.new_zeros((*batch, num_axes, 3)).index_copy(
             -2, spec.file_joint_ids[1:] - 1, reduced
         )
+
+        # Cut the axis-angles into the pose fields.
         start = 0
         for name, joints in self.pose_fields.items():
             value = axes[..., start : start + len(joints), :].flatten(-2)
             start += len(joints)
-            kept = [
-                joint in spec.joint_names for joint in joints
-            ]  # structure only: decided on the host
+            # Structure only: decided on the host.
+            kept = [joint in spec.joint_names for joint in joints]
             if not any(kept):
                 continue
-            if (
-                name in self.hand_means
-            ):  # a dropped joint keeps the mean, so it reads zero, as from_classic requires
+
+            # A dropped joint keeps the mean, so it reads zero, as from_classic
+            # requires.
+            if name in self.hand_means:
                 mean = self.hand_means[name]
                 value = value - (
                     mean
                     if all(kept)
                     else mean * mean.new_tensor(kept).repeat_interleave(3)
                 )
+
+            # A PCA field holds the coefficients that give back its axis-angles.
             components = self.hand_components.get(name)
             if components is not None:
                 delta = value
                 value = delta @ torch.linalg.pinv(components)
                 if not torch.allclose(value @ components, delta, rtol=2e-5, atol=2e-5):
                     raise ArgumentError(
-                        f"to_classic: {name} is outside the model's first {components.shape[0]} hand PCA components; "
-                        "load the model with num_pca_comps=None for full axis-angle hands"
+                        f"to_classic: {name} is outside the model's first "
+                        f"{components.shape[0]} hand PCA components; "
+                        "load the model with num_pca_comps=None "
+                        "for full axis-angle hands"
                     )
             fields[name] = value
         return fields
@@ -320,8 +427,12 @@ class SMPLFamilyFormat(ClassicFormat):
 @final
 @dataclass(frozen=True)
 class MHRFormat(ClassicFormat):
-    """MHR's reference inputs: ``identity_coeffs``, ``model_parameters`` (root, pose and proportion parameters) and
-    ``expression``. The root's Euler angles come back on BetterRobot's principal branch."""
+    """MHR's reference inputs as a classic format.
+
+    The fields are `identity_coeffs`, `model_parameters` (root, pose and proportion
+    parameters) and `expression`. The root's Euler angles come back on BetterRobot's
+    principal branch.
+    """
 
     classic_type: ClassVar[type] = MHRClassic
 
@@ -343,6 +454,7 @@ class MHRFormat(ClassicFormat):
         model_parameters = fields["model_parameters"].expand(
             *batch, _MHR_PARAMETER_COUNT
         )
+
         identity = human.bake(
             mass=mass,
             identity=coefficients,
@@ -352,6 +464,9 @@ class MHRFormat(ClassicFormat):
             name: fields[name].expand(*batch, width)
             for name, width in human.spec.stream_groups.items()
         }
+
+        # The root channels come from the root parameters, and each host angle is its
+        # parameter times the host's weight.
         root = model_parameters[..., :ROOT_COUNT] @ rig.root_transform.mT
         pose = model_parameters.index_select(-1, rig.pose_columns) * rig.host_weights
         return (
@@ -369,16 +484,25 @@ class MHRFormat(ClassicFormat):
     ) -> dict[str, torch.Tensor | None]:
         rig = identity.human.spec.rig
         batch = q.shape[:-1]
+
+        # Where the Euler angles give the negated quaternion, a roll 2 pi further gives
+        # the quaternion itself.
         root_quaternion = so3.normalize(q[..., 3:7])
         root_euler = so3.to_euler(root_quaternion)
-        flip = (so3.from_euler(root_euler) * root_quaternion).sum(
+        alignment = (so3.from_euler(root_euler) * root_quaternion).sum(
             dim=-1, keepdim=True
-        ) < 0
+        )
+        flip = alignment < 0
         roll = root_euler[..., :1] + torch.where(
             flip, root_euler.new_tensor(2.0 * torch.pi), root_euler.new_tensor(0.0)
         )
+
+        # Invert the root transform of from_classic.
         root_channels = torch.cat((q[..., :3], roll, root_euler[..., 1:]), dim=-1)
         root_parameters = root_channels @ torch.linalg.inv(rig.root_transform).mT
+
+        # The root parameters, then the pose and proportion parameters in their
+        # columns.
         model_parameters = torch.cat(
             (root_parameters, q.new_zeros((*batch, _MHR_PARAMETER_COUNT - ROOT_COUNT))),
             dim=-1,
@@ -392,6 +516,7 @@ class MHRFormat(ClassicFormat):
         model_parameters = model_parameters.index_copy(
             -1, rig.proportion_columns, proportions
         )
+
         coefficients = identity.values["identity"]
         return {
             "identity_coeffs": coefficients.expand(*batch, coefficients.shape[-1]),
@@ -403,9 +528,13 @@ class MHRFormat(ClassicFormat):
 @final
 @dataclass(frozen=True)
 class SOMAFormat(ClassicFormat):
-    """SOMA's reference inputs. ``q`` holds the world-aligned Hips free flyer ``(transl, exp(a_Hips))`` then
-    ``exp(orient_j^T a_j)`` per public joint, ``orient_j`` its T-pose world rotation, so ``q_neutral`` is the T-pose.
-    The identity bakes over ``identity_coeffs``' own batch; angles come back on the principal branch."""
+    """SOMA's reference inputs as a classic format.
+
+    `q` holds the world-aligned Hips free flyer `(transl, exp(a_Hips))`, then
+    `exp(orient_j^T a_j)` per public joint, with `orient_j` its T-pose world rotation.
+    So `q_neutral` is the T-pose. The identity bakes over the own batch of
+    `identity_coeffs`, and angles come back on the principal branch.
+    """
 
     classic_type: ClassVar[type] = SOMAClassic
 
@@ -419,14 +548,15 @@ class SOMAFormat(ClassicFormat):
     def from_fields(
         self, human: HumanModel, fields: Mapping[str, torch.Tensor], *, mass: bool
     ) -> tuple[Identity, torch.Tensor, dict[str, torch.Tensor]]:
-        poses, transl = fields["poses"], fields["transl"]
+        poses = fields["poses"]
+        transl = fields["transl"]
         orient = human.spec.rig.t_pose_rotations[2:]
-        rotations = so3.exp(
-            torch.cat(
-                (poses[..., :1, :], (orient.mT @ poses[..., 1:, :, None]).squeeze(-1)),
-                dim=-2,
-            )
+        axis_angles = torch.cat(
+            (poses[..., :1, :], (orient.mT @ poses[..., 1:, :, None]).squeeze(-1)),
+            dim=-2,
         )
+        rotations = so3.exp(axis_angles)
+
         batch = torch.broadcast_shapes(transl.shape[:-1], rotations.shape[:-2])
         q = torch.cat(
             (
@@ -446,13 +576,15 @@ class SOMAFormat(ClassicFormat):
     ) -> dict[str, torch.Tensor | None]:
         coefficients = identity.values["shape"]
         orient = identity.human.spec.rig.t_pose_rotations[2:]
-        rotations = so3.log(
-            so3.normalize(q[..., 3:].unflatten(-1, (_SOMA_POSE_JOINT_COUNT, 4)))
-        )
+
+        # Each pose is orient_j log(q_j), and the Hips' is log(q_Hips).
+        quaternions = q[..., 3:].unflatten(-1, (_SOMA_POSE_JOINT_COUNT, 4))
+        rotations = so3.log(so3.normalize(quaternions))
         poses = torch.cat(
             (rotations[..., :1, :], (orient @ rotations[..., 1:, :, None]).squeeze(-1)),
             dim=-2,
         )
+
         return {
             "identity_coeffs": coefficients.expand(
                 *q.shape[:-1], coefficients.shape[-1]
@@ -463,7 +595,10 @@ class SOMAFormat(ClassicFormat):
 
 
 def _pelvis(identity: Identity, streams: Mapping[str, torch.Tensor]) -> torch.Tensor:
-    """``(..., 3)`` root offset of ``identity`` with the joint motion of the stream groups that move joints."""
+    """Return the (..., 3) root offset of `identity`, moved by the streams.
+
+    Only the stream groups that move joints add a motion.
+    """
     pelvis = identity.root_offset
     for name, value in streams.items():
         basis = identity.human.stream_joint_bases.get(name)
@@ -473,30 +608,45 @@ def _pelvis(identity: Identity, streams: Mapping[str, torch.Tensor]) -> torch.Te
 
 
 def _axis_angle(quaternion: torch.Tensor) -> torch.Tensor:
-    """``(..., 3)`` axis-angles of scalar-last quaternions ``(..., 4)``, keeping the sign of the quaternion.
+    """Return the axis-angles of scalar-last quaternions, keeping their sign.
 
-    Unlike the principal SO(3) logarithm, a negative-scalar quaternion maps to an angle in ``(pi, 2 pi]``, so
-    ``so3.exp`` gives back the quaternion itself, not only its rotation.
+    Unlike the principal SO(3) logarithm, a negative-scalar quaternion maps to an
+    angle in (pi, 2 pi], so `so3.exp` gives back the quaternion itself, not only its
+    rotation.
+
+    Args:
+        quaternion: (..., 4) scalar-last quaternions.
+
+    Returns:
+        (..., 3) axis-angles.
     """
     quaternion = so3.normalize(quaternion)
     vector = quaternion[..., :3]
     scalar = quaternion[..., 3:4]
-    # The squared norm, not the norm, so that every derivative is finite at a zero vector.
+
+    # The squared norm, not the norm, so that every derivative is finite at a zero
+    # vector.
     sin_half_squared = vector.square().sum(dim=-1, keepdim=True)
-    # The series takes over below a squared half-angle sine s^2 of 2e-4 (float64: 1e-8), where its first dropped term
-    # in the second derivative (about 3 s^3) meets the closed form's rounding there (about eps / s).
+
+    # The series takes over below a squared half-angle sine s^2 of 2e-4 (float64:
+    # 1e-8), where its first dropped term in the second derivative (about 3 s^3) meets
+    # the closed form's rounding there (about eps / s).
     series_cutoff = 1e-8 if quaternion.dtype == torch.float64 else 2e-4
     positive_singularity = (sin_half_squared < series_cutoff) & (scalar >= 0)
-    # The closed form is selected only above 1e-14, so the clamp changes no selected entry; below, it keeps the
-    # unselected entries' derivatives finite, so none passes 0 * inf through torch.where.
+
+    # The closed form is selected only above 1e-14, so the clamp changes no selected
+    # entry. Below, it keeps the unselected entries' derivatives finite, so none
+    # passes 0 * inf through torch.where.
     safe_sin_half = sin_half_squared.clamp(min=1e-14).sqrt()
     angle = 2.0 * torch.atan2(safe_sin_half, scalar)
     full_factor = angle / safe_sin_half
-    taylor_factor = 2.0 + sin_half_squared / 3.0  # 2 asin(s) / s = 2 + s^2 / 3 + O(s^4)
+    # 2 asin(s) / s = 2 + s^2 / 3 + O(s^4)
+    taylor_factor = 2.0 + sin_half_squared / 3.0
     axis_angle = torch.where(positive_singularity, taylor_factor, full_factor) * vector
 
     negative_singularity = (sin_half_squared < 1e-14) & (scalar < 0)
-    # Built without an item assignment: on CUDA, `fallback[..., 0] = x` fills through a host read of x.
+    # Built without an item assignment: on CUDA, `fallback[..., 0] = x` fills through
+    # a host read of x.
     fallback = torch.nn.functional.pad(torch.full_like(scalar, 2.0 * torch.pi), (0, 2))
     return torch.where(negative_singularity.expand_as(axis_angle), fallback, axis_angle)
 
