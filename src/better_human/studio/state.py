@@ -68,9 +68,8 @@ def _part_representatives(
     representatives: list[int] = []
     for part in range(num_parts):
         members = vertex_native_joints[part_ids == part]
-        representatives.append(
-            0 if members.numel() == 0 else int(members.mode().values)
-        )
+        representative = 0 if members.numel() == 0 else int(members.mode().values)
+        representatives.append(representative)
     return representatives
 
 
