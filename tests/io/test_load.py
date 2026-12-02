@@ -1,3 +1,5 @@
+"""Weight paths, the models directory and the archive reader `load_model_npz`."""
+
 from __future__ import annotations
 
 from pathlib import Path
@@ -14,15 +16,18 @@ from better_human.io.schema import MHR_CORRECTIVE_FIELDS, MHR_SCHEMA, SMPL_SCHEM
 
 
 def _write_dense_fixture(path: Path, *, object_template: bool = False) -> None:
+    """Write a small SMPL archive of zeros, optionally with an object-valued template."""
     vertex_count = 4
     joint_count = 3
+
+    template = (
+        np.full((vertex_count, 3), object(), dtype=object)
+        if object_template
+        else np.zeros((vertex_count, 3), dtype=np.float64)
+    )
     np.savez(
         path,
-        v_template=(
-            np.full((vertex_count, 3), object(), dtype=object)
-            if object_template
-            else np.zeros((vertex_count, 3), dtype=np.float64)
-        ),
+        v_template=template,
         shapedirs=np.zeros((vertex_count, 3, 10), dtype=np.float64),
         posedirs=np.zeros((vertex_count, 3, (joint_count - 1) * 9), dtype=np.float64),
         J_regressor=np.zeros((joint_count, vertex_count), dtype=np.float64),
@@ -63,7 +68,10 @@ def test_unset_models_dir_names_the_variable_and_the_fix(
 
     with pytest.raises(
         AssetNotFoundError,
-        match=r"BETTERHUMAN_MODELS_DIR is unset\. Set it to the directory.* or pass path=",
+        match=(
+            r"BETTERHUMAN_MODELS_DIR is unset\. Set it to the directory"
+            r".* or pass path="
+        ),
     ):
         weight_path("smpl", "SMPL_NEUTRAL.npz")
 
@@ -101,7 +109,8 @@ def test_missing_explicit_path_names_the_path_and_the_variable(tmp_path: Path) -
 
 
 def test_asset_not_found_sits_under_better_robot_error() -> None:
-    # One `except BetterRobotError` catches the stack; `except FileNotFoundError` still works.
+    # One `except BetterRobotError` catches the stack; `except FileNotFoundError` still
+    # works.
     assert issubclass(AssetNotFoundError, BetterRobotError)
     assert issubclass(AssetNotFoundError, FileNotFoundError)
 
@@ -122,6 +131,7 @@ def test_dense_regressor_loads_without_dtype_conversion(tmp_path: Path) -> None:
 def test_an_unknown_excluded_field_is_an_argument_error(tmp_path: Path) -> None:
     model_path = tmp_path / "model.npz"
     _write_dense_fixture(model_path)
+
     with pytest.raises(
         ArgumentError,
         match=r"exclude_fields names \['nope'\].*pass names of its fields only",
@@ -137,7 +147,10 @@ def test_object_valued_required_field_is_an_actionable_load_error(
 
     with pytest.raises(
         ValueError,
-        match=r"object_template\.npz.*'v_template'.*non-pickled numeric array.*Reconvert",
+        match=(
+            r"object_template\.npz.*'v_template'.*non-pickled numeric array"
+            r".*Reconvert"
+        ),
     ):
         load_model_npz(model_path, SMPL_SCHEMA)
 
@@ -151,6 +164,8 @@ def test_an_unreadable_archive_is_a_format_error_naming_the_path(
     valid = tmp_path / "valid.npz"
     _write_dense_fixture(valid)
     raw = valid.read_bytes()
+
+    # Corrupt the archive: not a zip, empty, cut short, or a bare .npy file.
     model_path = tmp_path / f"{corruption}.npz"
     if corruption == "garbage":
         model_path.write_bytes(b"this is not a zip archive" * 10)
@@ -251,7 +266,8 @@ def test_mhr_loader_binds_dimensions_from_selected_fields(
 def test_an_excluded_header_is_still_read(
     tmp_path: Path, mhr_data: dict[str, np.ndarray], version: int
 ) -> None:
-    # The version selects the migrations, so excluding the header leaves it out of the result only.
+    # The version selects the migrations, so excluding the header leaves it out of the
+    # result only.
     model_path = tmp_path / "mhr_lod6.npz"
     if version == 1:
         del mhr_data["format"], mhr_data["provenance"]
