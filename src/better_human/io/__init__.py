@@ -1,9 +1,12 @@
-"""Find weight files, read and write frame sets, check the formats BetterHuman files carry, and read shipped data.
+"""Weight files, frame sets, format checks and shipped data.
 
-A reader of a BetterHuman format (the package's own, ``better_human.studio``'s) migrates what it read with
-:func:`upgrade`; a writer writes :func:`header` (``docs/reference/formats/``).
+The package finds weight files, reads and writes frame sets, checks the formats
+BetterHuman files carry, and reads shipped data. A reader of a BetterHuman format
+(the package's own, or `better_human.studio`'s) migrates what it read with `upgrade`,
+and a writer writes `header` (`docs/reference/formats/`).
 
-The archive readers and their schemas are internal (``io.load``, ``io.schema``, ``io.mass_data``).
+The archive readers and their schemas are internal (`io.load`, `io.schema`,
+`io.mass_data`).
 """
 
 from .formats import FormatError, check_format, header, upgrade

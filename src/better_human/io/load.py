@@ -1,11 +1,12 @@
 """Find and load validated model weights.
 
-Every weight file lives under one directory, named by ``$BETTERHUMAN_MODELS_DIR``, in one folder per family:
-``$BETTERHUMAN_MODELS_DIR/smpl/SMPL_NEUTRAL.npz``, ``$BETTERHUMAN_MODELS_DIR/smplx/SMPLX_NEUTRAL.npz``,
-``$BETTERHUMAN_MODELS_DIR/MHR/converted/mhr_lod1.npz``.
+Every weight file lives under one directory, named by `$BETTERHUMAN_MODELS_DIR`, in
+one folder per family: `$BETTERHUMAN_MODELS_DIR/smpl/SMPL_NEUTRAL.npz`,
+`$BETTERHUMAN_MODELS_DIR/smplx/SMPLX_NEUTRAL.npz`,
+`$BETTERHUMAN_MODELS_DIR/MHR/converted/mhr_lod1.npz`.
 
-:func:`models_dir` is the one reader of that variable, and an explicit ``path`` always takes precedence over it.
-Licensed weights are never downloaded or cached by BetterHuman.
+`models_dir` is the one reader of that variable, and an explicit `path` always takes
+precedence over it. Licensed weights are never downloaded or cached by BetterHuman.
 """
 
 from __future__ import annotations
@@ -27,48 +28,67 @@ MODELS_ENV = "BETTERHUMAN_MODELS_DIR"
 
 
 class AssetNotFoundError(BetterRobotError, FileNotFoundError):
-    """The weights directory or a weight file is missing; the message names ``$BETTERHUMAN_MODELS_DIR`` and the fix."""
+    """A missing weights directory or weight file.
+
+    The message names `$BETTERHUMAN_MODELS_DIR` and the fix.
+    """
 
 
 def models_dir() -> Path:
-    """The weights directory that ``$BETTERHUMAN_MODELS_DIR`` names.
+    """Return the weights directory that `$BETTERHUMAN_MODELS_DIR` names.
 
-    Raises :class:`AssetNotFoundError` with the fix when the variable is unset or names no directory; nothing guesses
-    a default location.
+    Nothing guesses a default location.
+
+    Raises:
+        AssetNotFoundError: The variable is unset or names no directory. The message
+            gives the fix.
     """
     value = os.environ.get(MODELS_ENV)
     if not value:
         raise AssetNotFoundError(
-            f"${MODELS_ENV} is unset. Set it to the directory that holds the licensed weights, "
-            f"for example: export {MODELS_ENV}=/data/better_human/models, or pass path=... to the loader to name "
-            "the weight file directly."
+            f"${MODELS_ENV} is unset. Set it to the directory that holds the "
+            "licensed weights, for example: "
+            f"export {MODELS_ENV}=/data/better_human/models, or pass path=... to "
+            "the loader to name the weight file directly."
         )
+
     directory = Path(value).expanduser()
     if not directory.is_dir():
         raise AssetNotFoundError(
-            f"${MODELS_ENV}={value} is not a directory. Set it to the directory that holds the licensed weights."
+            f"${MODELS_ENV}={value} is not a directory. Set it to the directory that "
+            "holds the licensed weights."
         )
     return directory
 
 
 def weight_path(folder: str, filename: str, *, path: str | Path | None = None) -> Path:
-    """The weight file ``models_dir() / folder / filename``, or ``path`` when it is given.
+    """Return the path of a weight file.
 
-    Raises :class:`AssetNotFoundError` naming the missing file and the fix.
+    The file is `models_dir() / folder / filename`, or `path` when it is given.
+
+    Args:
+        folder: The family's folder under the weights directory.
+        filename: The file's name in `folder`.
+        path: An explicit weight file, which takes precedence over the directory.
+
+    Raises:
+        AssetNotFoundError: The file is missing. The message names it and the fix.
     """
     if path is not None:
         resolved = Path(path).expanduser()
         if not resolved.is_file():
             raise AssetNotFoundError(
-                f"Model file not found: {resolved}. Pass path=... to an existing file, or leave path unset to read "
-                f"{folder}/{filename} under ${MODELS_ENV}."
+                f"Model file not found: {resolved}. Pass path=... to an existing "
+                f"file, or leave path unset to read {folder}/{filename} under "
+                f"${MODELS_ENV}."
             )
         return resolved
+
     resolved = models_dir() / folder / filename
     if not resolved.is_file():
         raise AssetNotFoundError(
-            f"Model file not found: {resolved}. Place {folder}/{filename} under ${MODELS_ENV} "
-            f"or pass path=... to an existing file."
+            f"Model file not found: {resolved}. Place {folder}/{filename} under "
+            f"${MODELS_ENV} or pass path=... to an existing file."
         )
     return resolved
 
@@ -79,15 +99,25 @@ def load_model_npz(
     *,
     exclude_fields: Collection[str] = (),
 ) -> dict[str, torch.Tensor | np.ndarray]:
-    """Load required fields without changing their stored dtype.
+    """Load the fields a schema requires, without changing their stored dtype.
 
-    Numeric arrays become dense tensors. Unicode metadata remains NumPy arrays
-    because PyTorch has no string tensor dtype. Unknown vendor fields and
-    explicitly excluded schema fields are not returned. A schema with a
-    ``format`` reads an older ``format_version`` through its in-memory
-    migration (:func:`~better_human.io.formats.upgrade`), reading the fields
-    only that version carries for it (:func:`~better_human.io.formats.past_fields`).
-    Raises :class:`~better_human.io.formats.FormatError` for a malformed file.
+    Numeric arrays become dense tensors. Unicode metadata remains NumPy arrays,
+    because PyTorch has no string tensor dtype. Unknown vendor fields and explicitly
+    excluded schema fields are not returned. A schema with a `format` reads an older
+    `format_version` through its in-memory migration (`formats.upgrade`), reading the
+    fields only that version carries for it (`formats.past_fields`).
+
+    Args:
+        path: The .npz archive.
+        schema: The fields, dimensions and format the archive must have.
+        exclude_fields: Schema fields to leave out of the result.
+
+    Returns:
+        Each selected schema field by name, as a tensor or a Unicode NumPy array.
+
+    Raises:
+        FormatError: A malformed file.
+        ArgumentError: `exclude_fields` names a field the schema does not have.
     """
     model_path = Path(path)
     if model_path.suffix.lower() != ".npz":
@@ -97,9 +127,11 @@ def load_model_npz(
     unknown_exclusions = excluded - set(schema.fields)
     if unknown_exclusions:
         raise ArgumentError(
-            f"exclude_fields names {sorted(unknown_exclusions)}, which the {schema.name} schema does not have; "
-            "pass names of its fields only."
+            f"exclude_fields names {sorted(unknown_exclusions)}, which the "
+            f"{schema.name} schema does not have; pass names of its fields only."
         )
+
+    # The schema without the excluded fields is the one the result must meet.
     selected_schema = ModelSchema(
         name=schema.name,
         fields={
@@ -109,11 +141,12 @@ def load_model_npz(
         format=schema.format,
     )
 
+    # The header is read even when excluded: its version selects the migrations.
     names = set(selected_schema.fields)
     if schema.format is not None:
-        names |= set(
-            header(schema.format)
-        )  # read even when excluded: the version selects the migrations
+        names |= set(header(schema.format))
+
+    # Read the selected fields and those that only the file's older version carries.
     with (
         model_path.open("rb") as file,
         _open_archive(file, model_path, schema.name) as archive,
@@ -125,6 +158,8 @@ def load_model_npz(
             ):
                 if name in archive.files:
                     arrays[name] = np.asarray(archive[name])
+
+    # Migrate to the latest version, then check every field against the schema.
     if schema.format is not None:
         arrays = upgrade(arrays, format=schema.format, source=str(model_path))
     validate(arrays, selected_schema, source=str(model_path))
@@ -137,7 +172,8 @@ def load_model_npz(
 def _open_archive(
     file: BinaryIO, model_path: Path, schema_name: str
 ) -> np.lib.npyio.NpzFile:
-    # The caller owns the open file: np.load leaks the file it opened itself when the zip directory is unreadable.
+    # The caller owns the open file: np.load leaks the file it opened itself when the
+    # zip directory is unreadable.
     try:
         archive = np.load(file, allow_pickle=False)
     except (zipfile.BadZipFile, ValueError, OSError, EOFError) as error:
@@ -146,9 +182,12 @@ def _open_archive(
         if isinstance(archive, np.lib.npyio.NpzFile):
             return archive
         cause = "a single .npy array"
-    # Raised outside the except clause: numpy's ValueError for a non-archive advises loading it unsafely.
+
+    # Raised outside the except clause: numpy's ValueError for a non-archive advises
+    # loading it unsafely.
     raise FormatError(
-        f"{model_path}: not a readable .npz archive ({cause}); the file is truncated, corrupt or of another kind. "
+        f"{model_path}: not a readable .npz archive ({cause}); the file is truncated, "
+        "corrupt or of another kind. "
         f"Copy or reconvert it again, or pass a valid {schema_name} .npz file."
     )
 
@@ -164,13 +203,15 @@ def _read_archive_arrays(
     model_path: Path,
 ) -> dict[str, Any]:
     arrays: dict[str, Any] = {}
+
     for name in set(archive.files) & set(names):
         try:
             arrays[name] = np.asarray(archive[name])
         except Exception as error:
             raise FormatError(
                 f"{model_path}: field {name!r} expected a non-pickled numeric array, "
-                f"but it could not be read ({error}). Reconvert the asset or provide a valid "
+                "but it could not be read "
+                f"({error}). Reconvert the asset or provide a valid "
                 f"{schema_name} .npz file."
             ) from error
     return arrays
