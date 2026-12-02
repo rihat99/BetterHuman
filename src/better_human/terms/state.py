@@ -15,8 +15,12 @@ def baked_identity(human: HumanModel, *groups: str, mass: bool = True) -> TermFn
     """Cached value: ``human.bake(mass=mass, **groups)`` from variables named after the identity groups (default: all).
 
     ``mass=False`` leaves out the part inertias, which a fit without dynamics never reads (``HumanModel.bake``).
-    Raises :class:`~better_robot.exceptions.UnknownNameError` for a group the family does not have.
+    Raises :class:`~better_robot.exceptions.UnknownNameError` for a group the family does not have and
+    :class:`~better_robot.exceptions.ArgumentError` for a ``mass`` that is not a bool, here and not at the first
+    evaluation.
     """
+    if not isinstance(mass, bool):
+        raise ArgumentError(f"mass must be bool (True or False), got {mass!r}")
     for name in groups:
         if name not in human.spec.identity_bases:
             raise UnknownNameError("identity group", name, valid=list(human.spec.identity_bases))

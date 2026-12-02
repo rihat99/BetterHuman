@@ -41,6 +41,13 @@ def test_misspelled_groups_raise_when_the_term_is_built(human: bh.HumanModel) ->
     assert terms.human_state(identity_name="identity", streams=["expresion"]).reads == ("identity", "q", "expresion")
 
 
+@pytest.mark.parametrize("mass", [0, None, "False"])
+def test_baked_identity_refuses_a_mass_that_is_not_a_bool_when_built(human: bh.HumanModel, mass: object) -> None:
+    """The bake read ``mass`` only at the first evaluation, so a wrong value raised far from the line that set it."""
+    with pytest.raises(ArgumentError, match=r"mass must be bool \(True or False\), got"):
+        terms.baked_identity(human, mass=mass)
+
+
 def test_ground_defaults_to_the_family_up_axis(human: bh.HumanModel) -> None:
     z_up = bh.HumanModel.from_spec(dataclasses.replace(human.spec, up_axis="+z"), density=None)
     for model, up in ((human, (0.0, 1.0, 0.0)), (z_up, (0.0, 0.0, 1.0))):

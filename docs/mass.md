@@ -59,6 +59,11 @@ inertias, such as `terms.root_wrench`, refuses an identity without them.
 
 ## Dynamics on the body
 
+BetterRobot's dynamics read the masses from the model and do not check that it has any. The model of a massless
+identity, baked with `mass=False` or of a body loaded with `density=None`, has zero inertias: inverse dynamics and
+the mass matrix on it return zeros, and forward dynamics and the centre of mass return NaN, whatever the motion.
+Check `identity.has_mass` before calling them.
+
 With masses in the model, BetterRobot's dynamics work on the body. Holding the neutral pose still, the free-flyer
 rows of the joint torques are the body's weight and the moment of gravity about the root:
 
