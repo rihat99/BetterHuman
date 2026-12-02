@@ -17,8 +17,9 @@ face strip: graph breaks, recompiles and host syncs equal the licensed archives'
 of the archive loaded with ``num_pca_comps=6``, at the pose ``from_classic`` gives for zero hand coefficients: the hand
 PCA's pseudo-inverse and span check), ``bake_forward/smpl/B{1,64}``
 (``body.bake(betas=betas).forward(q).vertices``, one identity per pose, ``density=None``) and
-``bake_forward_dempster/smpl/B{1,64}`` (the same with the default ``density="Dempster"``: 24 part inertias per bake), in
-the neutral pose with seeded identity coefficients. Each has four counters, deterministic for one torch version and
+``bake_forward_dempster/smpl/B{1,64}`` (the same with the default ``density="Dempster"``: 24 part inertias per bake) and
+``bake_forward_massless/smpl/B{1,64}`` (the Dempster body baked with ``mass=False``: no part inertias), in the neutral
+pose with seeded identity coefficients. Each has four counters, deterministic for one torch version and
 device: ``graph_breaks`` (``torch._dynamo.explain``), ``recompiles`` (frames compiled when ``torch.compile(fn,
 backend="eager")``, first called at the row's batch, is called at each batch of ``SWEEP``), ``ops`` (top-level
 ``aten::`` operators of one call) and ``host_syncs`` (calls of the operators that make the host wait for a CUDA queue),
@@ -172,14 +173,21 @@ def counter_cases(device: torch.device) -> list[Case]:
         for batch in (1, 64)
     ]
     smpl = bh.families.smpl(ARCHIVES / "smpl_random.npz", device=device)
-    for prefix, density in (("bake_forward", None), ("bake_forward_dempster", "Dempster")):
+    bakes = (
+        ("bake_forward", None, True),
+        ("bake_forward_dempster", "Dempster", True),
+        ("bake_forward_massless", "Dempster", False),
+    )
+    for prefix, density, mass in bakes:
         body = bh.HumanModel.from_spec(smpl, density=density)
         generator = torch.Generator().manual_seed(1)
         betas = (0.5 * torch.randn(64, smpl.identity_groups["betas"], generator=generator)).to(device)
         q_pool = body.model.q_neutral.expand(64, body.model.nq).clone()
 
-        def bake_forward(betas: torch.Tensor, q: torch.Tensor, body: bh.HumanModel = body) -> torch.Tensor:
-            return body.bake(betas=betas).forward(q).vertices
+        def bake_forward(
+            betas: torch.Tensor, q: torch.Tensor, body: bh.HumanModel = body, *, mass: bool = mass
+        ) -> torch.Tensor:
+            return body.bake(betas=betas, mass=mass).forward(q).vertices
 
         cases += [counter_case(f"{prefix}/smpl/B{batch}", bake_forward, (betas, q_pool), batch) for batch in (1, 64)]
     return cases
