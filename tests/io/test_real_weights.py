@@ -1,3 +1,5 @@
+"""The licensed weight files load, and the chumpy converter keeps them bit for bit."""
+
 from __future__ import annotations
 
 import importlib.util
@@ -26,7 +28,8 @@ convert_model, load_chumpy_pickle = (
 
 @pytest.mark.licensed
 def test_all_local_smpl_npz_files_validate_and_load() -> None:
-    paths = sorted((models_dir() / "smpl").glob("*.npz"))
+    folder = models_dir() / "smpl"
+    paths = sorted(folder.glob("*.npz"))
     assert paths, f"no licensed SMPL .npz file under {models_dir() / 'smpl'}"
 
     for path in paths:
@@ -37,7 +40,8 @@ def test_all_local_smpl_npz_files_validate_and_load() -> None:
 
 @pytest.mark.licensed
 def test_all_local_smplx_npz_files_ignore_vendor_extras_and_load() -> None:
-    paths = sorted((models_dir() / "smplx").glob("*.npz"))
+    folder = models_dir() / "smplx"
+    paths = sorted(folder.glob("*.npz"))
     assert paths, f"no licensed SMPL-X .npz file under {models_dir() / 'smplx'}"
 
     for path in paths:
@@ -48,9 +52,11 @@ def test_all_local_smplx_npz_files_ignore_vendor_extras_and_load() -> None:
 
 @pytest.mark.licensed
 def test_real_smpl_pickle_converts_losslessly_with_stub(tmp_path: Path) -> None:
-    candidates = sorted((models_dir() / "smpl" / "models").glob("*neutral*.pkl"))
+    folder = models_dir() / "smpl" / "models"
+    candidates = sorted(folder.glob("*neutral*.pkl"))
     assert candidates, (
-        f"the original neutral SMPL pickle (*neutral*.pkl, from the licensed SMPL download) is absent: "
+        "the original neutral SMPL pickle (*neutral*.pkl, from the licensed SMPL "
+        "download) is absent: "
         f"place it under {models_dir() / 'smpl' / 'models'}"
     )
 
@@ -59,6 +65,7 @@ def test_real_smpl_pickle_converts_losslessly_with_stub(tmp_path: Path) -> None:
     convert_model(source, destination, model="smpl")
     raw = load_chumpy_pickle(source)
 
+    # Every field but the regressor is stored as the pickle holds it.
     with np.load(destination, allow_pickle=False) as converted:
         for field_name in SMPL_SCHEMA.fields:
             if field_name == "J_regressor":
@@ -69,6 +76,7 @@ def test_real_smpl_pickle_converts_losslessly_with_stub(tmp_path: Path) -> None:
             assert actual.shape == expected.shape
             assert actual.tobytes(order="C") == expected.tobytes(order="C")
 
+        # The pickle's regressor is sparse, and the archive stores it dense.
         assert sparse.issparse(raw["J_regressor"])
         expected_regressor = np.asarray(raw["J_regressor"].todense())
         actual_regressor = converted["J_regressor"]
