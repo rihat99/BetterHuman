@@ -266,7 +266,6 @@ class SMPLFamilyFormat(ClassicFormat):
         )
 
     def field_shapes(self, spec: FamilySpec) -> dict[str, tuple[int, ...]]:
-        # A field whose joints were all dropped has no shape.
         shapes = {"global_orient": (3,), "transl": (3,)}
         shapes.update(
             {
@@ -278,6 +277,7 @@ class SMPLFamilyFormat(ClassicFormat):
             }
         )
 
+        # A field whose joints were all dropped has no shape.
         for name, joints in self.pose_fields.items():
             dropped = [joint for joint in joints if joint not in spec.joint_names]
             if len(dropped) == len(joints):

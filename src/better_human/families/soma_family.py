@@ -121,10 +121,11 @@ def soma(
         corrective = MLPCorrective(first_layer, output)
 
     # A vertex joins the part of the public joint with its largest public skin weight,
-    # so twist helpers count for their parent.
+    # so twist helpers count for their parent. The weights stay inline, so they are
+    # freed inside the statement: as a named local they stayed on the device until
+    # the loader returned.
     public_ids = arrays["public_joint_ids"].to(device)
-    public_weights = arrays["public_skin_weights"].to(device)
-    strongest = public_ids[public_weights.argmax(-1)]
+    strongest = public_ids[arrays["public_skin_weights"].to(device).argmax(-1)]
     part_joints, part_ids = torch.unique(strongest, return_inverse=True)
 
     joint_names = tuple(str(name) for name in arrays["joint_names"])

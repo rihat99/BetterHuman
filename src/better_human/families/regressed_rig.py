@@ -86,8 +86,10 @@ class RegressedRig(Rig):
         root_offset = joints[..., 0, :]
         rest_joints = joints - root_offset[..., None, :]
 
-        rotation = torch.eye(3, dtype=rest_joints.dtype, device=rest_joints.device)
-        eye = rotation.expand(*rest_joints.shape[:-1], 3, 3)
+        identity_rotation = torch.eye(
+            3, dtype=rest_joints.dtype, device=rest_joints.device
+        )
+        eye = identity_rotation.expand(*rest_joints.shape[:-1], 3, 3)
         return RigBake(
             joint_placements=self.placements_from_rest(
                 spec, model, rest_joint_translations=rest_joints
@@ -132,7 +134,7 @@ class RegressedRig(Rig):
             dim=-2,
         )
 
-        # Row 0 is the model's universe joint, with a zero placement.
+        # Row 0 is the model's universe joint, with a zero translation.
         placements = torch.cat((torch.zeros_like(offsets[..., :1, :]), offsets), dim=-2)
         leading = placements.shape[:-1]
 

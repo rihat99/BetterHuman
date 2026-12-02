@@ -96,12 +96,12 @@ def vertex_colors(session: StudioSession) -> np.ndarray:
 def part_meshes(
     session: StudioSession, rest_vertices: torch.Tensor
 ) -> tuple[list[tuple[int, np.ndarray, np.ndarray, np.ndarray]], bool]:
-    """Cut the rest vertices into one mesh per part, closed where possible.
+    """Cut the rest vertices into one mesh per part, all closed or all open.
 
     Closed meshes (`PartTopology.from_part_ids` on the compacted segmentation) append
-    cap vertices after the n0 mesh vertices. Labels that close into no part meshes (a
-    part without faces, an unwalkable seam) still draw, as open submeshes. Build bodies
-    reports the reason.
+    cap vertices after the n0 mesh vertices. If any part does not close (a part
+    without faces, an unwalkable seam), every part draws as an open submesh of the
+    labels as painted. Build bodies reports the reason.
 
     Args:
         rest_vertices: (V, 3) vertices to cut.
@@ -341,10 +341,15 @@ class StudioLayers:
         self.selected.redraw()
 
     def set_opacity(self, opacity: float) -> None:
-        """Set the body opacity. The segmentation mode stays opaque.
+        """Set the body opacity.
+
+        The segmentation mode stays opaque.
 
         Args:
             opacity: Opacity in (0, 1].
+
+        Raises:
+            ArgumentError: An opacity outside (0, 1].
         """
         self.opacity = opacity
         self.mesh.set_opacity(opacity)

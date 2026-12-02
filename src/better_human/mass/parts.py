@@ -238,10 +238,12 @@ def part_inertias(
     volume = signed_volume * orientation
     com = signed_first * orientation.unsqueeze(-1) / volume.unsqueeze(-1)
 
-    # The second moment about the centre of mass, then in the part frame.
-    oriented_second = signed_second.unflatten(-1, (3, 3)) * orientation[..., None, None]
-    parallel_axis = volume[..., None, None] * (com.unsqueeze(-1) * com.unsqueeze(-2))
-    central_second = oriented_second - parallel_axis
+    # The second moment about the centre of mass, then in the part frame. One
+    # expression, so its two terms are freed inside the statement: as named locals
+    # they raised the CUDA memory peak of a bake with mass.
+    central_second = signed_second.unflatten(-1, (3, 3)) * orientation[
+        ..., None, None
+    ] - volume[..., None, None] * (com.unsqueeze(-1) * com.unsqueeze(-2))
     if part_poses.shape[-1] == 7:
         rotation = so3.to_matrix(part_poses[..., 3:])
         central_second = rotation.mT @ central_second @ rotation

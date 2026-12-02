@@ -588,8 +588,9 @@ def _covariance(
 ) -> torch.Tensor:
     """Return the per-group sums of `target source^T`, plus a virtual normal.
 
-    The virtual normal of a group is the outer product of the normals of its first two
-    members.
+    The virtual normal of a group is the outer product of the target normal `a0 x a1`
+    and the source normal `b0 x b1`, the cross products of the target and the source
+    vectors of its first two pairs.
 
     Args:
         target: (..., N, 3) target vectors.
@@ -601,8 +602,11 @@ def _covariance(
         (..., G, 3, 3) covariances.
     """
     outer = target[..., :, None] * source[..., None, :]
-    zeros = outer.new_zeros((*outer.shape[:-3], len(first), 3, 3))
-    covariance = zeros.index_add(-3, groups, outer)
+    # The zeros stay inline, so they are freed inside this statement: as a named
+    # local they raised the CUDA memory peak of a SOMA bake.
+    covariance = outer.new_zeros((*outer.shape[:-3], len(first), 3, 3)).index_add(
+        -3, groups, outer
+    )
 
     # The normals of each group's first two vectors, scaled to the first one's length.
     a0, a1, b0, b1 = (

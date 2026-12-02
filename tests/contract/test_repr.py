@@ -158,7 +158,10 @@ def test_every_public_class_is_built_or_has_a_reason() -> None:
 
 @pytest.mark.parametrize("path", sorted(BUILDERS))
 def test_repr_is_one_short_line_naming_the_type(path: str) -> None:
-    """The repr is one line under 120 characters, the type's name and its own."""
+    """The repr is one line under 120 characters and starts with `Name(`.
+
+    It is not the default repr, which prints `object at 0x` or a tensor.
+    """
     value = BUILDERS[path]()
     name = path.rsplit(".", 1)[-1]
     assert type(value).__name__ == name

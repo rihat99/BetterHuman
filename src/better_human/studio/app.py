@@ -336,8 +336,8 @@ class HumanStudio:
         shows a refused edit on the status line. It takes the control's value, the
         scene event, or nothing (a button). A `BetterRobotError` (a file of another
         format, data authored on another body, parts that do not close) is the user's
-        to fix. So the app shows its message instead of stopping the callback thread,
-        and any other exception propagates.
+        to fix, so the app shows its message instead of stopping the callback thread.
+        Any other exception propagates.
         """
 
         def run(argument: Any = None) -> None:
@@ -410,7 +410,9 @@ class HumanStudio:
         self._show_selection()
 
     def set_mode(self, mode: str) -> None:
-        """Switch the click mode. Entering an edit mode drops the gizmo.
+        """Switch the click mode.
+
+        Entering an edit mode drops the gizmo.
 
         Args:
             mode: "pose", "segment" or "frames".
@@ -571,7 +573,8 @@ class HumanStudio:
     def _chosen_density(self) -> float | str:
         """Return the density control's value, in kg/m^3 or as a table name.
 
-        Only SMPL and SMPL-H have tables.
+        The value is a table name when the body has density tables and one of them is
+        chosen, else a density in kg/m^3.
         """
         value = self.density_input.value
         if not self.session.body.spec.parts.density_tables:

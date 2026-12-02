@@ -225,8 +225,11 @@ class MHRRig(Rig):
         # The placements re-place the first BetterRobot joint of each native joint.
         base = model.joint_placements
         expanded = base.expand(*translations.shape[:-2], *base.shape)
-        origins = torch.cat((translations, rotations), dim=-1)
-        placements = expanded.index_copy(-2, self.origin_joints, origins)
+        # The new origins stay inline, so they are freed inside this statement: as a
+        # named local they raised the CUDA memory peak of an MHR bake.
+        placements = expanded.index_copy(
+            -2, self.origin_joints, torch.cat((translations, rotations), dim=-1)
+        )
 
         # Fold the joint scales into the inverse binds about their pivots.
         bind_rotations = so3.to_matrix(self.inverse_bind_poses[..., 3:])

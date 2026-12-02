@@ -159,7 +159,6 @@ def upgrade(
         fix = _fix(
             format, "write it with this version's writer or converter"
         ).capitalize()
-
         raise FormatError(
             f"{source}: a {format} file with format_version {fields['format_version']} "
             f"and no format; version 0 is the file without a header. {fix}."
