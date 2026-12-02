@@ -204,8 +204,8 @@ class StudioSession:
 
     @property
     def total_mass(self) -> float | None:
-        """Return the baked identity's total mass in kilograms, or ``None`` when loaded without mass."""
-        if self.body.part_topology is None:
+        """Return the baked identity's total mass in kilograms, or ``None`` when it carries no part inertias."""
+        if not self.identity.has_mass:
             return None
         return float(self.identity.model.body_inertias[..., 0].sum())
 
