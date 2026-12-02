@@ -259,7 +259,7 @@ def test_from_classic_passes_mass_to_the_bake(tmp_path: Path, case: str) -> None
     classic = spec.classic.classic_type(**fields)
     massless, q, streams = bh.from_classic(human, classic, mass=False)
     default, q_default, streams_default = bh.from_classic(human, classic)
-    assert not massless.mass and default.mass
+    assert not massless.has_mass and default.has_mass
     assert torch.equal(massless.with_mass().model.body_inertias, default.model.body_inertias)
     assert torch.equal(q, q_default) and streams.keys() == streams_default.keys()
     for name, value in streams.items():

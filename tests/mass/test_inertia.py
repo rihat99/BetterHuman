@@ -190,12 +190,12 @@ def test_a_bake_without_mass_is_the_bake_of_a_body_without_density_and_with_mass
     betas = torch.randn(2, 10, generator=torch.Generator().manual_seed(0), dtype=torch.float64)
     massless, default = body.bake(betas=betas, mass=False), body.bake(betas=betas)
     for identity, expected in ((massless, without_density.bake(betas=betas)), (massless.with_mass(), default)):
-        assert identity.mass is expected.mass
+        assert identity.has_mass is expected.has_mass
         for name in ("rest_vertices", "rest_joint_translations", "inverse_bind_affines", "root_offset"):
             assert torch.equal(getattr(identity, name), getattr(expected, name)), name
         for name in ("joint_placements", "frame_placements", "body_inertias"):
             assert torch.equal(getattr(identity.model, name), getattr(expected.model, name)), name
-    assert not massless.mass and default.mass and default.with_mass() is default
+    assert not massless.has_mass and default.has_mass and default.with_mass() is default
     assert not torch.equal(massless.model.body_inertias, default.model.body_inertias)
 
 

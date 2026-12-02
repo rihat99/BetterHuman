@@ -94,6 +94,6 @@ def test_baked_identity_passes_mass_to_the_bake(identity: bh.Identity) -> None:
     for mass in (False, True):
         baked = terms.baked_identity(human, "betas", mass=mass).fn(betas)
         expected = human.bake(betas=betas, mass=mass)
-        assert baked.mass is mass
+        assert baked.has_mass is mass
         assert torch.equal(baked.model.body_inertias, expected.model.body_inertias)
-    assert terms.baked_identity(human, "betas").fn(betas).mass
+    assert terms.baked_identity(human, "betas").fn(betas).has_mass

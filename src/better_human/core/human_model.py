@@ -197,7 +197,7 @@ class Identity:
         default_factory=dict, init=False, repr=False
     )
     #: whether ``model`` carries the part inertias: ``bake(mass=True)`` of a body with a density, or :meth:`with_mass`.
-    mass: bool = field(default=False, kw_only=True)
+    has_mass: bool = field(default=False, kw_only=True)
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "values", _read_only(self.values))
@@ -214,7 +214,7 @@ class Identity:
                 "with_mass needs a density, and this identity's body was loaded with density=None. Load it with a "
                 'density (the default "Dempster", or kg/m^3).'
             )
-        if self.mass:
+        if self.has_mass:
             return self
         spec = human.spec
         # The parts are integrated in the neutral configuration: their frames and the mesh posed there.
@@ -226,7 +226,7 @@ class Identity:
         part_poses = neutral.joint_poses.index_select(-2, human.part_joint_ids)
         parts = part_inertias(vertices, part_poses, topology=human.part_topology, density=human.density)
         inertias = parts.new_zeros((*parts.shape[:-2], model.nbodies, 10)).index_copy(-2, human.part_body_ids, parts)
-        return replace(self, model=model.with_values(body_inertias=inertias), mass=True)
+        return replace(self, model=model.with_values(body_inertias=inertias), has_mass=True)
 
     def forward(self, q: torch.Tensor, streams: Tensors | None = None) -> HumanState:
         """The :class:`HumanState` of pose ``q (B..., nq)`` and optional stream groups ``(B..., n)``; ``B...`` broadcasts
