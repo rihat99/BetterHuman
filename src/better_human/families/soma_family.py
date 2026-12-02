@@ -1,8 +1,8 @@
-"""NVIDIA SOMA family (SOMA-X v0.3.4, mid LOD) loader.
+"""Loader of the NVIDIA SOMA family (SOMA-X v0.3.4, mid LOD).
 
-``soma(...)`` returns a :class:`~better_human.FamilySpec` with a :class:`SOMARig`. Its identity group
-``shape`` takes the 128 upstream ``identity_coeffs``; upstream poses enter through ``better_human.from_classic`` with a
-:class:`~better_human.families.SOMAClassic`.
+`soma(...)` returns a `better_human.FamilySpec` with a `SOMARig`. Its identity group
+`shape` takes the 128 upstream `identity_coeffs`. Upstream poses enter through
+`better_human.from_classic` with a `better_human.families.SOMAClassic`.
 """
 
 from __future__ import annotations
@@ -22,10 +22,11 @@ from ._checks import check_flags
 from .classic import SOMAFormat
 from .soma_rig import SOMARig
 
-#: The density category of each part, by its joint. The categories are SMPL's part names, each
-#: named after the joint at its proximal end, so a part takes the SMPL part that covers the same body segment: SOMA's
-#: Shoulder is the clavicle (SMPL collar), Arm the upper arm (SMPL shoulder), Leg the thigh (SMPL hip), Hand the palm
-#: (SMPL wrist), Foot the foot (SMPL ankle) and ToeBase the toes (SMPL foot).
+# The density category of each part, by its joint. The categories are SMPL's part
+# names, each named after the joint at its proximal end, so a part takes the SMPL part
+# that covers the same body segment. SOMA's Shoulder is the clavicle (SMPL collar), Arm
+# the upper arm (SMPL shoulder), Leg the thigh (SMPL hip), Hand the palm (SMPL wrist),
+# Foot the foot (SMPL ankle) and ToeBase the toes (SMPL foot).
 _DENSITY_CATEGORIES = {
     "Hips": "pelvis",
     "Spine1": "spine1",
@@ -71,16 +72,30 @@ def soma(
     dtype: torch.dtype = torch.float32,
     device: torch.device | str | None = None,
 ) -> FamilySpec:
-    """The SOMA spec of ``$BETTERHUMAN_MODELS_DIR/SOMA/soma_mid.npz`` (``tools/convert/soma``): 18056 vertices, 110 skin
-    joints.
+    """Load the SOMA spec from a converted SOMA-X archive.
 
-    The identity basis is ``shape (V, 3, 128)``. The 78 public joints are posable; the 32 twist helpers follow their
-    limb segments. ``correctives=False`` drops the pose-corrective MLP. The spec is built once in ``dtype`` on
-    ``device``.
+    The default archive is `$BETTERHUMAN_MODELS_DIR/SOMA/soma_mid.npz`, written by
+    `tools/convert/soma`. The spec has 18056 vertices and 110 skin joints, and the
+    identity basis `shape` (V, 3, 128). The 78 public joints are posable, and the 32
+    twist helpers follow their limb segments. The spec is built once in `dtype` on
+    `device`.
+
+    Args:
+        path: The archive, or None for the default archive.
+        correctives: False drops the pose-corrective MLP.
+        dtype: float32 or float64.
+        device: The device of the spec, the CPU when None.
+
+    Raises:
+        ArgumentError: A `correctives` that is not a bool.
+        DtypeMismatchError: A `dtype` that is not float32 or float64.
+        FormatError: Correctives with a tanh hidden layer, or a part whose joint has
+            no SOMA density category.
     """
     check_flags(correctives=correctives)
     check_dtype(dtype)
     device = torch.device("cpu" if device is None else device)
+
     path = weight_path("SOMA", "soma_mid.npz", path=path)
     arrays = load_model_npz(
         path, SOMA_SCHEMA, exclude_fields=() if correctives else SOMA_CORRECTIVE_FIELDS
@@ -89,25 +104,29 @@ def soma(
     def floats(name: str) -> torch.Tensor:
         return arrays[name].to(device=device, dtype=dtype)
 
+    # The archive stores the corrective's output layer sparse, as row and column
+    # indices, values and a dense shape.
     corrective = None
     if correctives:
         if bool(arrays["corrective_tanh"]):
             raise FormatError(
-                "SOMA correctives with a tanh hidden layer are not supported; load with correctives=False"
+                "SOMA correctives with a tanh hidden layer are not supported; "
+                "load with correctives=False"
             )
         rows, columns = arrays["corrective_output_indices"].to(device)
         values = floats("corrective_output_values")
-        output = values.new_zeros(
-            arrays["corrective_output_shape"].tolist()
-        ).index_put_((rows, columns), values)
-        corrective = MLPCorrective(
-            floats("corrective_first_layer").T.contiguous(), output
-        )
+        output_shape = arrays["corrective_output_shape"].tolist()
+        output = values.new_zeros(output_shape).index_put_((rows, columns), values)
+        first_layer = floats("corrective_first_layer").T.contiguous()
+        corrective = MLPCorrective(first_layer, output)
+
+    # A vertex joins the part of the public joint with its largest public skin weight,
+    # so twist helpers count for their parent.
     public_ids = arrays["public_joint_ids"].to(device)
-    strongest = public_ids[
-        arrays["public_skin_weights"].to(device).argmax(-1)
-    ]  # twist helpers count for their parent
+    public_weights = arrays["public_skin_weights"].to(device)
+    strongest = public_ids[public_weights.argmax(-1)]
     part_joints, part_ids = torch.unique(strongest, return_inverse=True)
+
     joint_names = tuple(str(name) for name in arrays["joint_names"])
     density_tables = shipped_density_tables()
     try:
@@ -116,9 +135,10 @@ def soma(
         )
     except KeyError as error:
         raise FormatError(
-            f"{path}: the part of joint {error.args[0]!r} has no SOMA density category; "
-            "pass an archive tools/convert/soma wrote from SOMA-X"
+            f"{path}: the part of joint {error.args[0]!r} has no SOMA density "
+            "category; pass an archive tools/convert/soma wrote from SOMA-X"
         ) from None
+
     return FamilySpec(
         name="soma",
         template_vertices=floats("shape_mean"),
