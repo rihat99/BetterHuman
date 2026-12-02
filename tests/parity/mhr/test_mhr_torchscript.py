@@ -35,7 +35,7 @@ def _sign_invariant_quaternion_error(
 
 @pytest.fixture(scope="module")
 def mhr_lod1_goldens() -> Path:
-    """Return the folder of the LOD1 pymomentum goldens in the models directory."""
+    """Return the folder of the LOD1 pymomentum goldens."""
     return golden_dir("mhr_lod1")
 
 
@@ -49,24 +49,30 @@ def test_released_torchscript_agrees_with_pymomentum_goldens(
         weight_path("MHR", "assets/mhr_model.pt"), map_location="cpu"
     )
     model.eval()
+
     try:
         with torch.inference_mode():
             for case in CASES:
-                # The inputs and expected outputs of one case.
                 golden_path = mhr_lod1_goldens / f"{case}.npz"
                 assert golden_path.is_file(), f"MHR golden is absent: {golden_path}"
+
+                # The inputs and expected outputs of one case.
                 with np.load(golden_path, allow_pickle=False) as golden:
                     length_scale = float(golden["length_scale_to_meters"])
                     identity = torch.from_numpy(golden["identity_coeffs"])[None]
                     model_parameters = torch.from_numpy(golden["model_parameters"])[
                         None
                     ]
+
+                    # A case without an expression gets zeros.
                     expression = (
                         torch.from_numpy(golden["face_expression"])[None]
                         if bool(golden["face_expression_present"])
                         else torch.zeros(1, 72, dtype=torch.float32)
                     )
                     apply_correctives = bool(golden["apply_correctives"])
+
+                    # The expected vertices in metres, and the skeleton state.
                     expected_vertices = (
                         torch.from_numpy(golden["vertices"]) * length_scale
                     )
@@ -85,14 +91,17 @@ def test_released_torchscript_agrees_with_pymomentum_goldens(
                 assert vertices_cm.dtype == torch.float32
                 assert state.dtype == torch.float32
 
-                # The largest errors: vertices and joint positions in metres,
-                # quaternions up to sign, and scales.
+                # The one body of the batch, with the vertices in metres.
                 vertices = vertices_cm[0] * length_scale
                 state = state[0]
+
+                # The largest errors: vertices and joint positions in metres.
                 vertex_error = (vertices - expected_vertices).abs().amax().item()
                 position_error = (
                     state[..., :3] - expected_state[..., :3]
                 ).abs().amax().item() * length_scale
+
+                # The largest errors of quaternions, up to sign, and of scales.
                 quaternion_error = _sign_invariant_quaternion_error(
                     state[..., 3:7],
                     expected_state[..., 3:7],
@@ -107,6 +116,7 @@ def test_released_torchscript_agrees_with_pymomentum_goldens(
                 assert position_error <= POSITION_ATOL_METERS, (
                     f"{case}: TorchScript position max error {position_error:.9e} m"
                 )
+
                 assert quaternion_error <= QUATERNION_ATOL, (
                     f"{case}: TorchScript quaternion max error {quaternion_error:.9e}"
                 )

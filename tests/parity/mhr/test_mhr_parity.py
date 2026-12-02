@@ -159,6 +159,7 @@ def test_mhr_parity_grid(
     """
     paths = _selected_goldens(mhr_goldens[lod], use_correctives, use_expression)
     assert paths, "parity configuration selected no golden cases"
+
     body = HumanModel.from_spec(
         families.mhr(
             weight_path("MHR", f"converted/mhr_lod{lod}.npz"),
@@ -176,11 +177,13 @@ def test_mhr_parity_grid(
     try:
         with torch.inference_mode():
             for golden_path in paths:
-                # The golden's header names the oracle, its dtype and its native units.
+                # The golden's header: its case, the oracle and its dtype, and the
+                # native units.
                 with np.load(golden_path, allow_pickle=False) as golden:
                     assert int(golden["format_version"]) == 1
                     assert int(golden["lod"]) == lod
                     assert str(golden["case_name"]) == golden_path.stem
+
                     assert (
                         str(golden["oracle"]) == "MHR reference package via pymomentum"
                     )
@@ -190,6 +193,7 @@ def test_mhr_parity_grid(
                     assert str(golden["skeleton_state_format"]) == (
                         "translation_xyz_quaternion_xyzw_scale"
                     )
+
                     assert golden["length_scale_to_meters"].dtype == np.float32
                     assert float(golden["length_scale_to_meters"]) == pytest.approx(
                         0.01
@@ -206,8 +210,7 @@ def test_mhr_parity_grid(
                         assert golden[field].dtype == np.float32
                         assert golden[field].shape == shape
 
-                    # The inputs and expected outputs in the body's dtype, with the
-                    # vertices in metres.
+                    # The inputs in the body's dtype.
                     length_scale = float(golden["length_scale_to_meters"])
                     identity = torch.from_numpy(golden["identity_coeffs"]).to(
                         dtype=dtype
@@ -215,11 +218,16 @@ def test_mhr_parity_grid(
                     model_parameters = torch.from_numpy(golden["model_parameters"]).to(
                         dtype=dtype
                     )
+
+                    # A case without an expression gets none.
                     expression = (
                         torch.from_numpy(golden["face_expression"]).to(dtype=dtype)
                         if bool(golden["face_expression_present"])
                         else None
                     )
+
+                    # The expected outputs in the body's dtype, with the vertices in
+                    # metres.
                     expected_vertices = (
                         torch.from_numpy(golden["vertices"]).to(dtype=dtype)
                         * length_scale
@@ -236,6 +244,8 @@ def test_mhr_parity_grid(
                 )
                 baked, q, stream = from_classic(body, classic)
                 state = baked.forward(q, stream)
+
+                # The vertices, joint poses and joint scales that the oracle stores.
                 actual_vertices = state.vertices
                 actual_poses = state.joint_poses
                 actual_scales = body.spec.rig.joint_scales(
@@ -246,8 +256,7 @@ def test_mhr_parity_grid(
                 assert actual_poses.dtype == dtype
                 assert actual_scales.dtype == dtype
 
-                # The largest errors: vertices and joint positions in metres,
-                # quaternions up to sign, and scales.
+                # The largest errors: vertices and joint positions in metres.
                 vertex_error = (actual_vertices - expected_vertices).abs().amax().item()
                 position_error = (
                     (actual_poses[..., :3] - expected_state[..., :3] * length_scale)
@@ -255,6 +264,8 @@ def test_mhr_parity_grid(
                     .amax()
                     .item()
                 )
+
+                # The largest errors of quaternions, up to sign, and of scales.
                 quaternion_error = _sign_invariant_quaternion_error(
                     actual_poses[..., 3:7],
                     expected_state[..., 3:7],
@@ -270,6 +281,7 @@ def test_mhr_parity_grid(
                 assert position_error <= position_atol, (
                     f"{context}: position max error {position_error:.9e}"
                 )
+
                 assert quaternion_error <= quaternion_atol, (
                     f"{context}: quaternion max error {quaternion_error:.9e}"
                 )
