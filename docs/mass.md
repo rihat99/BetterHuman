@@ -11,6 +11,7 @@ The names you will use:
 |---|---|
 | `density=` of `bh.load` and `HumanModel.from_spec` | `"Dempster"` (the default) or another table name, a float in kg/m³, or `None` for no masses |
 | `identity.model.body_inertias` | `(nbodies, 10)` BetterRobot inertias; column 0 is the mass in kg |
+| `human.bake(mass=False)`, `identity.with_mass()` | a bake without the inertias, and the inertias added later |
 | `mass.PartTopology` | the closed parts of a mesh, built once per `HumanModel` (`human.part_topology`) |
 | `mass.part_inertias(vertices, part_poses, *, topology=, density=)` | the inertia of every part of a posed or rest mesh |
 | `mass.part_densities`, `mass.segment_vertices` | densities from a table; parts from skinning weights |
@@ -35,6 +36,25 @@ Dempster: 77.8 kg
 Chandler: 71.3 kg
 1000.0: 76.0 kg
 ```
+
+## Mass on demand
+
+Integrating the parts takes most of a bake's time and memory. A loop that fits the shape and needs no dynamics
+bakes with `mass=False`: the model then carries no inertias, as with `density=None`. `with_mass()` adds them once
+the shape is final, equal to what the default bake gives, without baking again:
+
+```python
+fitting = bh.load("smplx").bake(mass=False)
+print(fitting.mass, float(fitting.model.body_inertias[:, 0].sum()))
+subject = fitting.with_mass()
+print(subject.mass, f"{float(subject.model.body_inertias[:, 0].sum()):.1f} kg")
+```
+```output
+False 0.0
+True 77.8 kg
+```
+
+A term that needs the inertias, such as `terms.root_wrench`, refuses an identity without them.
 
 ## Dynamics on the body
 

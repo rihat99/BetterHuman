@@ -14,7 +14,7 @@ The names you will use:
 | `terms.reprojection` | the same points in 2D, through a pinhole camera |
 | `terms.ground` | mesh points below the ground plane |
 | `terms.pose_prior`, `terms.shape_prior` | keep the pose near a mean and the shape near zero |
-| `terms.root_wrench` | the root rows of inverse dynamics along a trajectory with contact forces: zero for a motion physics allows; it needs a body loaded with a density |
+| `terms.root_wrench` | the root rows of inverse dynamics along a trajectory with contact forces: zero for a motion physics allows; it needs an identity with inertias (`identity.mass`: a body loaded with a density, baked with the default `mass=True` or given `with_mass()`) |
 
 ## Fit poses to joints
 

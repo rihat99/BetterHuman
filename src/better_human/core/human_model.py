@@ -17,7 +17,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Mapping
 from contextlib import nullcontext
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import final
 from numbers import Real
 
@@ -134,12 +134,17 @@ class HumanModel:
             stream_joint_bases=stream_bases,
         )
 
-    def bake(self, **identity: torch.Tensor) -> Identity:
+    def bake(self, *, mass: bool = True, **identity: torch.Tensor) -> Identity:
         """The :class:`Identity` of identity groups ``(..., n)`` (omitted groups are zero; leading dims broadcast).
 
-        Raises :class:`~better_robot.exceptions.UnknownNameError` for a group the family does not have and
-        :class:`~better_robot.exceptions.ShapeError` for groups whose leading dims do not broadcast.
+        ``mass=False`` skips the part inertias, most of a bake's time and memory: the identity's model carries none, as
+        with a body loaded with ``density=None``, and :meth:`Identity.with_mass` adds them later. Raises
+        :class:`~better_robot.exceptions.UnknownNameError` for a group the family does not have,
+        :class:`~better_robot.exceptions.ShapeError` for groups whose leading dims do not broadcast and
+        :class:`~better_robot.exceptions.ArgumentError` for a ``mass`` that is not a bool.
         """
+        if not isinstance(mass, bool):
+            raise ArgumentError(f"mass must be bool (True or False), got {mass!r}")
         spec = self.spec
         for name in identity:
             if name not in spec.identity_bases:
@@ -147,18 +152,6 @@ class HumanModel:
         values = _checked_groups(identity, spec.identity_groups, spec.template_vertices)
         bake = _bake(spec, self.model, values)
         model = self.model.with_values(joint_placements=bake.joint_placements)
-        model_values = {}
-        if self.part_topology is not None:
-            # The parts are integrated in the neutral configuration: their frames and the mesh posed there.
-            neutral = forward_kinematics(model, model.q_neutral)
-            transforms = spec.rig.joint_transforms(spec, model, kinematics=neutral)
-            vertices = linear_blend_skinning(
-                bake.rest_vertices, skin_affines(transforms, bake.inverse_bind_affines), weights=self.skin_matrix
-            )
-            part_poses = neutral.joint_poses.index_select(-2, self.part_joint_ids)
-            parts = part_inertias(vertices, part_poses, topology=self.part_topology, density=self.density)
-            inertias = parts.new_zeros((*parts.shape[:-2], self.model.nbodies, 10))
-            model_values["body_inertias"] = inertias.index_copy(-2, self.part_body_ids, parts)
         if self.contact_frames is not None:
             frames = self.contact_frames
             local = _frame_local_placements(
@@ -167,16 +160,17 @@ class HumanModel:
             placements = local.new_zeros((*local.shape[:-2], self.model.nframes, 7))
             placements[..., 6] = 1.0
             placements[..., torch.as_tensor(frames.frame_ids, device=spec.device), :] = local
-            model_values["frame_placements"] = placements
-        return Identity(
+            model = model.with_values(frame_placements=placements)
+        baked = Identity(
             human=self,
             values=values,
             rest_vertices=bake.rest_vertices,
             rest_joint_translations=bake.rest_joint_translations,
             inverse_bind_affines=bake.inverse_bind_affines,
             root_offset=bake.root_offset,
-            model=model.with_values(**model_values) if model_values else model,
+            model=model,
         )
+        return baked.with_mass() if mass and self.density is not None else baked
 
     def __repr__(self) -> str:
         spec = self.spec
@@ -202,9 +196,37 @@ class Identity:
     _frame_placements: dict[tuple, tuple[torch.Tensor, torch.Tensor]] = field(
         default_factory=dict, init=False, repr=False
     )
+    #: whether ``model`` carries the part inertias: ``bake(mass=True)`` of a body with a density, or :meth:`with_mass`.
+    mass: bool = field(default=False, kw_only=True)
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "values", _read_only(self.values))
+
+    def with_mass(self) -> Identity:
+        """This identity with the part inertias in its model, equal to ``bake(mass=True)`` of its identity groups.
+
+        The parts are integrated once, without baking again; an identity that carries them is returned as it is.
+        Raises :class:`~better_robot.exceptions.ArgumentError` for a body loaded with ``density=None``.
+        """
+        human, model = self.human, self.model
+        if human.density is None or human.part_topology is None:
+            raise ArgumentError(
+                "with_mass needs a density, and this identity's body was loaded with density=None. Load it with a "
+                'density (the default "Dempster", or kg/m^3).'
+            )
+        if self.mass:
+            return self
+        spec = human.spec
+        # The parts are integrated in the neutral configuration: their frames and the mesh posed there.
+        neutral = forward_kinematics(model, model.q_neutral)
+        transforms = spec.rig.joint_transforms(spec, model, kinematics=neutral)
+        vertices = linear_blend_skinning(
+            self.rest_vertices, skin_affines(transforms, self.inverse_bind_affines), weights=human.skin_matrix
+        )
+        part_poses = neutral.joint_poses.index_select(-2, human.part_joint_ids)
+        parts = part_inertias(vertices, part_poses, topology=human.part_topology, density=human.density)
+        inertias = parts.new_zeros((*parts.shape[:-2], model.nbodies, 10)).index_copy(-2, human.part_body_ids, parts)
+        return replace(self, model=model.with_values(body_inertias=inertias), mass=True)
 
     def forward(self, q: torch.Tensor, streams: Tensors | None = None) -> HumanState:
         """The :class:`HumanState` of pose ``q (B..., nq)`` and optional stream groups ``(B..., n)``; ``B...`` broadcasts

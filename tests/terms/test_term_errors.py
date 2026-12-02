@@ -11,6 +11,7 @@ from better_robot.exceptions import ArgumentError, UnknownNameError
 import better_human as bh
 from better_human import terms
 from better_human.core.rig import gravity
+from tests.support.random_archives import random_weight_spec
 from tests.support.synthetic import flame_spec
 
 
@@ -63,3 +64,12 @@ def test_root_wrench_of_a_body_without_inertias_is_refused(human: bh.HumanModel)
     """A body loaded with ``density=None`` has no mass, so the residual ignored the motion: it was ``-(J^T f)[:6]``."""
     with pytest.raises(ArgumentError, match=r"root_wrench needs body inertias.*density=None.*Load it with a density"):
         terms.root_wrench(human.bake(), [], dt=1e-2)
+
+
+def test_root_wrench_of_an_identity_baked_without_mass_is_refused() -> None:
+    """``bake(mass=False)`` leaves the inertias out as ``density=None`` does, so the residual would ignore the motion;
+    ``with_mass()`` puts them in."""
+    identity = bh.HumanModel.from_spec(random_weight_spec("smpl")).bake(mass=False)
+    with pytest.raises(ArgumentError, match=r"root_wrench needs body inertias.*mass=False.*identity\.with_mass\(\)"):
+        terms.root_wrench(identity, [], dt=1e-2)
+    assert terms.root_wrench(identity.with_mass(), [], dt=1e-2).reads == ("q", "forces")
