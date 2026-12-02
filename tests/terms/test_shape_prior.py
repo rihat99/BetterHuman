@@ -1,4 +1,7 @@
-"""``terms.shape_prior``: its residual is the identity group's coefficients, an L2 pull towards the mean shape."""
+"""`terms.shape_prior` pulls an identity group towards the mean shape.
+
+Its residual is the group's coefficients, an L2 pull.
+"""
 
 from __future__ import annotations
 
