@@ -107,6 +107,7 @@ def joint_handles(identity: bh.Identity) -> tuple[JointHandle, ...]:
             if parent in native_set or parent < 0:
                 break
             current = parent
+
         if not hosts:
             continue
 
